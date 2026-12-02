@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔢 Adivina el Número — Mini Juegos</title>
+<meta name="description" content="Adivina el número secreto con pistas de rango, cercanía y dificultad variable.">
+<link rel="stylesheet" href="../assets/css/shared.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔢</text></svg>">
+<style>
+  .game-shell { width: min(760px, 100%); margin: 0 auto; }
+
+  .diffs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; }
+  .diff {
+    padding: 8px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-dim);
+    font: inherit; font-size: 0.85rem; font-weight: 600;
+    transition: all 0.18s var(--ease);
+  }
+  .diff:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+  .diff[aria-pressed="true"] {
+    background: var(--grad-a); color: #04121a; border-color: transparent;
+    box-shadow: var(--glow-cyan);
+  }
+
+  .play-card { padding: 26px; }
+
+  .guess-row { display: flex; gap: 10px; justify-content: center; margin: 6px 0 4px; flex-wrap: wrap; }
+  .guess-row input {
+    width: min(220px, 60vw); font-size: 1.35rem; text-align: center;
+    font-family: var(--font-mono); font-weight: 700; padding: 13px 16px;
+  }
+  .guess-row .btn { padding: 13px 28px; font-size: 1.05rem; }
+
+  .msg { min-height: 30px; margin: 14px 0 6px; font-size: 1.02rem; font-weight: 600; text-align: center; }
+  .msg.good { color: var(--neon-lime); }
+  .msg.bad { color: var(--neon-red); }
+  .msg.info { color: var(--text-dim); }
+  .msg.hot { color: var(--neon-amber); }
+
+  /* Barra de rango */
+  .range-wrap { margin: 20px 0 8px; }
+  .range-bar {
+    position: relative; height: 12px; border-radius: 999px;
+    background: rgba(255,255,255,0.07); overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .range-fill {
+    position: absolute; top: 0; bottom: 0;
+    background: var(--grad-a);
+    border-radius: 999px;
+    transition: left 0.35s var(--ease), width 0.35s var(--ease);
+    box-shadow: var(--glow-cyan);
+  }
+  .range-marker {
+    position: absolute; top: 50%; width: 3px; height: 18px;
+    transform: translate(-50%, -50%);
+    background: rgba(255,255,255,0.55); border-radius: 2px;
+  }
+  .range-labels { display: flex; justify-content: space-between; color: var(--text-faint); font-size: 0.76rem; margin-top: 6px; font-family: var(--font-mono); }
+
+  /* Historial */
+  .history { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; margin-top: 18px; min-height: 34px; }
+  .chip {
+    padding: 5px 11px; border-radius: 999px; font-size: 0.82rem;
+    font-family: var(--font-mono); font-weight: 700;
+    border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    animation: pop 0.25s var(--ease);
+  }
+  .chip.hot { color: #04121a; background: var(--neon-amber); border-color: transparent; }
+  .chip.warm { color: #04121a; background: var(--neon-lime); border-color: transparent; }
+  .chip.cold { color: var(--text); background: rgba(53,230,255,0.16); border-color: rgba(53,230,255,0.4); }
+  .chip.freeze { color: var(--text-dim); background: rgba(255,255,255,0.05); }
+  @keyframes pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+  .hint-row { display: flex; justify-content: center; margin-top: 16px; }
+  .streak { text-align: center; color: var(--text-faint); font-size: 0.85rem; margin-top: 14px; }
+  .streak b { color: var(--neon-magenta); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="game-shell">
+
+    <header class="game-head">
+      <div class="title">
+        <span class="emoji">🔢</span>
+        <div>
+          <h1>Adivina el Número</h1>
+          <div class="sub">Lógica · pistas de rango y cercanía</div>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-sm btn-ghost" href="../index.html">← Inicio</a>
+        <span id="soundSlot"></span>
+      </div>
+    </header>
+
+    <div class="hud">
+      <div class="stat"><div class="label">Intentos</div><div class="value cyan" id="statAttempts">0/7</div></div>
+      <div class="stat"><div class="label">Rango</div><div class="value amber" id="statRange">1–100</div></div>
+      <div class="stat"><div class="label">Tiempo</div><div class="value" id="statTime">0:00</div></div>
+      <div class="stat"><div class="label">Puntos</div><div class="value lime" id="statScore">0</div></div>
+    </div>
+
+    <div class="diffs" id="diffs" role="group" aria-label="Dificultad"></div>
+
+    <section class="card play-card">
+      <div class="guess-row">
+        <label class="sr-only" for="guessInput">Tu número</label>
+        <input type="number" id="guessInput" inputmode="numeric" autocomplete="off" placeholder="?" aria-describedby="msg">
+        <button class="btn btn-primary" id="guessBtn">¡Intentar!</button>
+      </div>
+
+      <div class="msg info" id="msg" role="status" aria-live="polite">Pulsa una dificultad y empieza.</div>
+
+      <div class="range-wrap">
+        <div class="range-bar" id="rangeBar">
+          <div class="range-fill" id="rangeFill"></div>
+        </div>
+        <div class="range-labels"><span id="rangeLo">1</span><span id="rangeHi">100</span></div>
+      </div>
+
+      <div class="history" id="history" aria-label="Intentos realizados"></div>
+
+      <div class="hint-row">
+        <button class="btn btn-sm btn-ghost" id="hintBtn">💡 Pista (−80 pts)</button>
+      </div>
+
+      <div class="streak" id="streak"></div>
+    </section>
+
+  </div>
+</div>
+
+<script src="../assets/js/shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { Sound, Store, confetti, toast, modal, fmtTime } = MJ;
+
+  document.getElementById("soundSlot").appendChild(MJ.soundButton());
+
+  const DIFFS = {
+    facil:  { label: "Fácil",   max: 50,  tries: 10, base: 600 },
+    normal: { label: "Normal",  max: 100, tries: 7,  base: 1000 },
+    dificil:{ label: "Difícil", max: 200, tries: 6,  base: 1500 },
+    experto:{ label: "Experto", max: 500, tries: 5,  base: 2200 },
+  };
+
+  const state = {
+    diff: "normal",
+    secret: 0,
+    tries: 0,
+    lo: 1,
+    hi: 100,
+    guesses: [],
+    hintUsed: false,
+    startedAt: 0,
+    elapsed: 0,
+    over: false,
+    timerId: null,
+    streak: Store.get("adivina:streak", 0),
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    diffs: $("diffs"), input: $("guessInput"), btn: $("guessBtn"),
+    msg: $("msg"), attempts: $("statAttempts"), range: $("statRange"),
+    time: $("statTime"), score: $("statScore"),
+    fill: $("rangeFill"), lo: $("rangeLo"), hi: $("rangeHi"),
+    history: $("history"), hint: $("hintBtn"), streak: $("streak"),
+  };
+
+  /* ---------- Dificultad ---------- */
+  function buildDiffs() {
+    els.diffs.innerHTML = "";
+    Object.entries(DIFFS).forEach(([key, d]) => {
+      const b = document.createElement("button");
+      b.className = "diff";
+      b.type = "button";
+      b.textContent = `${d.label} · 1–${d.max}`;
+      b.setAttribute("aria-pressed", String(key === state.diff));
+      b.addEventListener("click", () => {
+        if (state.diff === key && !state.over && state.tries === 0) return;
+        Sound.click();
+        state.diff = key;
+        buildDiffs();
+        startGame();
+      });
+      els.diffs.appendChild(b);
+    });
+  }
+
+  /* ---------- Ciclo de vida ---------- */
+  function startGame() {
+    const d = DIFFS[state.diff];
+    stopTimer();
+    state.secret = 1 + Math.floor(Math.random() * d.max);
+    state.tries = 0;
+    state.lo = 1;
+    state.hi = d.max;
+    state.guesses = [];
+    state.hintUsed = false;
+    state.over = false;
+    state.startedAt = performance.now();
+    state.elapsed = 0;
+
+    els.input.disabled = false;
+    els.input.value = "";
+    els.input.max = d.max;
+    els.input.min = 1;
+    els.hint.disabled = false;
+    els.history.innerHTML = "";
+    setMsg(`He elegido un número entre 1 y ${d.max}. ¡Suerte!`, "info");
+    updateHUD();
+    renderRange();
+    startTimer();
+    els.input.focus();
+  }
+
+  function startTimer() {
+    state.timerId = setInterval(() => {
+      state.elapsed = performance.now() - state.startedAt;
+      els.time.textContent = fmtTime(state.elapsed);
+    }, 250);
+  }
+  function stopTimer() {
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = null;
+  }
+
+  /* ---------- Intento ---------- */
+  function guess() {
+    if (state.over) return;
+    const d = DIFFS[state.diff];
+    const raw = els.input.value.trim();
+    const n = Number(raw);
+
+    if (raw === "" || !Number.isInteger(n) || n < 1 || n > d.max) {
+      setMsg(`Ingresa un número entero entre 1 y ${d.max}.`, "bad");
+      Sound.wrong();
+      els.input.select();
+      return;
+    }
+
+    state.tries++;
+    state.elapsed = performance.now() - state.startedAt;
+    state.guesses.push(n);
+
+    if (n === state.secret) return endGame(true);
+
+    // Ajustar rango
+    if (n < state.secret) state.lo = Math.max(state.lo, n + 1);
+    else state.hi = Math.min(state.hi, n - 1);
+
+    const dist = Math.abs(n - state.secret);
+    const rel = dist / d.max;
+    let cls = "cold", label = "Helado ❄️";
+    if (rel <= 0.02) { cls = "hot"; label = "¡Ardiendo! 🔥"; }
+    else if (rel <= 0.05) { cls = "hot"; label = "Muy caliente 🔥"; }
+    else if (rel <= 0.12) { cls = "warm"; label = "Caliente ☀️"; }
+    else if (rel <= 0.25) { cls = "warm"; label = "Tibio 🌤️"; }
+    else if (rel <= 0.5)  { cls = "cold"; label = "Frío 💧"; }
+
+    const arrow = n < state.secret ? "⬆️ más alto" : "⬇️ más bajo";
+    addChip(n, cls);
+    renderRange();
+    updateHUD();
+
+    if (state.tries >= d.tries) return endGame(false);
+
+    setMsg(`${label} · prueba ${arrow}`, cls === "hot" ? "hot" : cls === "warm" ? "good" : "info");
+    Sound.tone(cls === "hot" ? 880 : cls === "warm" ? 620 : 300, 0.1, "triangle", 0.08);
+    els.input.value = "";
+    els.input.focus();
+  }
+
+  function addChip(n, cls) {
+    const c = document.createElement("span");
+    c.className = "chip " + cls;
+    c.textContent = n;
+    c.title = "Intento " + state.guesses.length;
+    els.history.appendChild(c);
+  }
+
+  /* ---------- Pista ---------- */
+  function useHint() {
+    if (state.over || state.hintUsed) return;
+    state.hintUsed = true;
+    els.hint.disabled = true;
+    const parity = state.secret % 2 === 0 ? "par" : "impar";
+    const dozen = Math.floor((state.secret - 1) / 10) + 1;
+    setMsg(`Pista: el número es ${parity} y está en la década ${dozen} (10–${dozen * 10}).`, "hot");
+    Sound.flip();
+    updateHUD();
+    els.input.focus();
+  }
+
+  /* ---------- Fin ---------- */
+  function endGame(won) {
+    state.over = true;
+    stopTimer();
+    els.input.disabled = true;
+    els.hint.disabled = true;
+    const d = DIFFS[state.diff];
+
+    if (won) {
+      const seconds = state.elapsed / 1000;
+      const score = Math.max(50, Math.round(
+        d.base - (state.tries - 1) * 60 - seconds * 2 - (state.hintUsed ? 80 : 0)
+      ));
+      state.score = score;
+      state.streak++;
+      Store.set("adivina:streak", state.streak);
+      const bestKey = "adivina:best:" + state.diff;
+      const isBest = Store.best(bestKey, score, true);
+      Store.best("adivina:best", score, true);
+      updateHUD();
+      setMsg(`¡Correcto! Era ${state.secret}. +${score} puntos`, "good");
+      Sound.win();
+      confetti({ count: 150 });
+      renderStreak();
+
+      modal({
+        title: "🎉 ¡Adivinaste!",
+        body: `<p>Era el <b>${state.secret}</b> en <b>${state.tries}</b> intento${state.tries === 1 ? "" : "s"} y <b>${fmtTime(state.elapsed)}</b>.</p>
+               <p style="font-size:1.6rem;font-weight:800;color:var(--neon-lime);margin:10px 0">${score} puntos</p>
+               ${isBest ? '<p class="muted">🏆 ¡Nuevo récord personal!</p>' : `<p class="muted">Récord: ${Store.get(bestKey, score)} pts</p>`}`,
+        actions: [
+          { label: "Otra ronda", value: "again", primary: true },
+          { label: "Copiar resultado", value: "copy" },
+          { label: "Inicio", value: "home" },
+        ],
+      }).then((act) => {
+        if (act === "again") startGame();
+        else if (act === "copy") {
+          const txt = `🔢 Adivina el Número — ${d.label}\nEra ${state.secret}, lo saqué en ${state.tries} intentos (${fmtTime(state.elapsed)}). ${score} pts`;
+          navigator.clipboard?.writeText(txt).then(() => toast("Resultado copiado")).catch(() => toast("No se pudo copiar"));
+        } else if (act === "home") location.href = "../index.html";
+      });
+    } else {
+      state.streak = 0;
+      Store.set("adivina:streak", 0);
+      setMsg(`Se acabaron los intentos. Era ${state.secret}.`, "bad");
+      Sound.lose();
+      updateHUD();
+      renderStreak();
+      modal({
+        title: "💀 Sin intentos",
+        body: `<p>El número era <b>${state.secret}</b>. La próxima sale.</p>`,
+        actions: [
+          { label: "Reintentar", value: "again", primary: true },
+          { label: "Inicio", value: "home" },
+        ],
+      }).then((act) => {
+        if (act === "again") startGame();
+        else if (act === "home") location.href = "../index.html";
+      });
+    }
+  }
+
+  /* ---------- Render ---------- */
+  function setMsg(text, cls) {
+    els.msg.className = "msg " + (cls || "info");
+    els.msg.textContent = text;
+  }
+
+  function updateHUD() {
+    const d = DIFFS[state.diff];
+    els.attempts.textContent = `${state.tries}/${d.tries}`;
+    els.range.textContent = `${state.lo}–${state.hi}`;
+    els.score.textContent = state.over && state.score != null ? state.score : "—";
+    els.time.textContent = fmtTime(state.elapsed);
+    renderStreak();
+  }
+
+  function renderRange() {
+    const d = DIFFS[state.diff];
+    const span = d.max || 1;
+    const left = ((state.lo - 1) / span) * 100;
+    const width = Math.max(1.2, ((state.hi - state.lo + 1) / span) * 100);
+    els.fill.style.left = left + "%";
+    els.fill.style.width = width + "%";
+    els.lo.textContent = state.lo;
+    els.hi.textContent = state.hi;
+    // Marcadores de intentos
+    els.fill.querySelectorAll(".range-marker").forEach((m) => m.remove());
+    state.guesses.forEach((g) => {
+      const m = document.createElement("div");
+      m.className = "range-marker";
+      m.style.left = ((g - 0.5) / span) * 100 + "%";
+      els.fill.appendChild(m);
+    });
+  }
+
+  function renderStreak() {
+    els.streak.innerHTML = state.streak > 0
+      ? `🔥 Racha actual: <b>${state.streak}</b>`
+      : `Acierta dos seguidas para encender la racha.`;
+  }
+
+  /* ---------- Eventos ---------- */
+  els.btn.addEventListener("click", guess);
+  els.input.addEventListener("keydown", (e) => { if (e.key === "Enter") guess(); });
+  els.hint.addEventListener("click", useHint);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && document.activeElement !== els.input && !state.over) guess();
+  });
+
+  buildDiffs();
+  startGame();
+})();
+</script>
+</body>
+</html>

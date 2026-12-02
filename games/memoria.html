@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🃏 Memoria — Mini Juegos</title>
+<meta name="description" content="Encuentra las parejas de personajes. Modo zen, clásico y experto con contrarreloj.">
+<link rel="stylesheet" href="../assets/css/shared.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🃏</text></svg>">
+<style>
+  .game-shell { width: min(820px, 100%); margin: 0 auto; }
+
+  .diffs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 18px; }
+  .diff {
+    padding: 8px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-dim);
+    font: inherit; font-size: 0.85rem; font-weight: 600; transition: all 0.18s var(--ease);
+  }
+  .diff:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+  .diff[aria-pressed="true"] { background: var(--grad-b); color: #1a0410; border-color: transparent; box-shadow: var(--glow-magenta); }
+
+  .board-card { padding: 18px; }
+
+  .board {
+    display: grid;
+    gap: clamp(6px, 1.4vw, 12px);
+    margin: 0 auto;
+    max-width: 640px;
+  }
+
+  .mcard {
+    position: relative;
+    aspect-ratio: 3 / 4;
+    border: none;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+    perspective: 900px;
+    -webkit-tap-highlight-color: transparent;
+    border-radius: var(--r-md);
+  }
+  .mcard:focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 3px; }
+  .mcard .inner {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 0.42s var(--ease);
+    border-radius: var(--r-md);
+  }
+  .mcard.flipped .inner,
+  .mcard.matched .inner { transform: rotateY(180deg); }
+
+  .face {
+    position: absolute; inset: 0;
+    display: grid; place-items: center;
+    border-radius: var(--r-md);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    overflow: hidden;
+    font-size: clamp(1.5rem, 5vw, 2.6rem);
+    user-select: none;
+  }
+  .face.back {
+    background: linear-gradient(150deg, #1b2140, #10142a);
+    border: 1px solid var(--border-strong);
+    color: var(--neon-violet);
+    font-size: clamp(1rem, 3.4vw, 1.6rem);
+    font-weight: 800;
+  }
+  .face.back::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(157,123,255,0.22) 1px, transparent 1px);
+    background-size: 12px 12px;
+    opacity: 0.7;
+  }
+  .face.front {
+    transform: rotateY(180deg);
+    background: var(--tile-grad, linear-gradient(150deg, #222a4d, #161b33));
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: inset 0 0 22px rgba(255,255,255,0.07);
+  }
+  .mcard.matched .face.front {
+    border-color: var(--neon-lime);
+    box-shadow: 0 0 18px rgba(157,255,92,0.45), inset 0 0 22px rgba(157,255,92,0.16);
+    animation: matchedPulse 0.5s var(--ease);
+  }
+  .mcard.matched { cursor: default; }
+  @keyframes matchedPulse { 0% { transform: rotateY(180deg) scale(1); } 45% { transform: rotateY(180deg) scale(1.09); } 100% { transform: rotateY(180deg) scale(1); } }
+  .mcard.wrong .face.front { border-color: var(--neon-red); box-shadow: 0 0 16px rgba(255,93,108,0.5); animation: shake 0.4s; }
+  @keyframes shake { 0%,100% { transform: rotateY(180deg) translateX(0); } 25% { transform: rotateY(180deg) translateX(-6px); } 75% { transform: rotateY(180deg) translateX(6px); } }
+
+  .board-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
+  .combo { color: var(--neon-amber); font-weight: 700; font-size: 0.9rem; min-height: 1.2em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="game-shell">
+
+    <header class="game-head">
+      <div class="title">
+        <span class="emoji">🃏</span>
+        <div>
+          <h1>Memoria</h1>
+          <div class="sub">Parejas · memoria visual</div>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-sm btn-ghost" href="../index.html">← Inicio</a>
+        <span id="soundSlot"></span>
+      </div>
+    </header>
+
+    <div class="hud">
+      <div class="stat"><div class="label">Parejas</div><div class="value lime" id="statPairs">0/8</div></div>
+      <div class="stat"><div class="label">Movimientos</div><div class="value cyan" id="statMoves">0</div></div>
+      <div class="stat"><div class="label">Tiempo</div><div class="value amber" id="statTime">0:00</div></div>
+      <div class="stat"><div class="label">Puntos</div><div class="value magenta" id="statScore">0</div></div>
+    </div>
+
+    <div class="diffs" id="diffs" role="group" aria-label="Dificultad"></div>
+
+    <section class="card board-card">
+      <div class="board-meta">
+        <div class="combo" id="combo"></div>
+        <div class="row">
+          <button class="btn btn-sm btn-ghost" id="peekBtn">👀 Ver tablero (−100 pts)</button>
+          <button class="btn btn-sm btn-ghost" id="restartBtn">↻ Reiniciar</button>
+        </div>
+      </div>
+      <div class="board" id="board" role="grid" aria-label="Tablero de memoria"></div>
+    </section>
+
+  </div>
+</div>
+
+<script src="../assets/js/shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { Sound, Store, confetti, toast, modal, fmtTime, shuffle } = MJ;
+
+  document.getElementById("soundSlot").appendChild(MJ.soundButton());
+
+  const CHARS = [
+    { e: "🐼", g: "linear-gradient(150deg,#2b3350,#1a2038)" },
+    { e: "🐯", g: "linear-gradient(150deg,#4a3a1c,#2a2010)" },
+    { e: "🐸", g: "linear-gradient(150deg,#1f4a2a,#122a18)" },
+    { e: "🦊", g: "linear-gradient(150deg,#4a2a1c,#2a1810)" },
+    { e: "🐵", g: "linear-gradient(150deg,#3a2b1c,#241a10)" },
+    { e: "🦁", g: "linear-gradient(150deg,#4a3f1c,#2a2410)" },
+    { e: "🐨", g: "linear-gradient(150deg,#2b3340,#1a2028)" },
+    { e: "🐷", g: "linear-gradient(150deg,#4a2b38,#2a1820)" },
+    { e: "🐔", g: "linear-gradient(150deg,#4a3a2b,#2a2018)" },
+    { e: "🦄", g: "linear-gradient(150deg,#3a2b4a,#241a30)" },
+  ];
+
+  const DIFFS = {
+    zen:     { label: "Zen",     pairs: 6,  cols: 4, base: 800,  peek: 2 },
+    clasico: { label: "Clásico", pairs: 8,  cols: 4, base: 1200, peek: 1 },
+    experto: { label: "Experto", pairs: 10, cols: 5, base: 1800, peek: 0 },
+  };
+
+  const state = {
+    diff: "clasico",
+    deck: [],
+    first: null,
+    second: null,
+    lock: false,
+    moves: 0,
+    matched: 0,
+    combo: 0,
+    bestCombo: 0,
+    peeks: 0,
+    startedAt: 0,
+    elapsed: 0,
+    timerId: null,
+    running: false,
+    over: false,
+    score: 0,
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    diffs: $("diffs"), board: $("board"), pairs: $("statPairs"), moves: $("statMoves"),
+    time: $("statTime"), score: $("statScore"), combo: $("combo"),
+    peek: $("peekBtn"), restart: $("restartBtn"),
+  };
+
+  function buildDiffs() {
+    els.diffs.innerHTML = "";
+    Object.entries(DIFFS).forEach(([key, d]) => {
+      const b = document.createElement("button");
+      b.className = "diff";
+      b.type = "button";
+      b.textContent = `${d.label} · ${d.pairs * 2} cartas`;
+      b.setAttribute("aria-pressed", String(key === state.diff));
+      b.addEventListener("click", () => {
+        if (key === state.diff && !state.over && state.moves === 0) return;
+        Sound.click();
+        state.diff = key;
+        buildDiffs();
+        newGame();
+      });
+      els.diffs.appendChild(b);
+    });
+  }
+
+  function newGame() {
+    stopTimer();
+    const d = DIFFS[state.diff];
+    const picked = shuffle(CHARS).slice(0, d.pairs);
+    const deck = shuffle(picked.concat(picked).map((c, i) => ({ ...c, uid: i })));
+
+    state.deck = deck;
+    state.first = state.second = null;
+    state.lock = false;
+    state.moves = 0;
+    state.matched = 0;
+    state.combo = 0;
+    state.bestCombo = 0;
+    state.peeks = d.peek;
+    state.startedAt = 0;
+    state.elapsed = 0;
+    state.running = false;
+    state.over = false;
+    state.score = 0;
+
+    els.board.style.gridTemplateColumns = `repeat(${d.cols}, 1fr)`;
+    els.board.innerHTML = "";
+    els.combo.textContent = "";
+    els.peek.disabled = d.peek === 0;
+    els.peek.textContent = `👀 Ver tablero (${d.peek})`;
+    updateHUD();
+    renderDeck();
+  }
+
+  function renderDeck() {
+    const frag = document.createDocumentFragment();
+    state.deck.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.className = "mcard";
+      b.type = "button";
+      b.dataset.i = i;
+      b.setAttribute("role", "gridcell");
+      b.setAttribute("aria-label", "Carta " + (i + 1) + " boca abajo");
+      b.innerHTML = `
+        <span class="inner">
+          <span class="face back">?</span>
+          <span class="face front" style="--tile-grad:${c.g}">${c.e}</span>
+        </span>`;
+      b.addEventListener("click", () => flip(i, b));
+      b.addEventListener("keydown", navKey);
+      frag.appendChild(b);
+    });
+    els.board.appendChild(frag);
+  }
+
+  function navKey(e) {
+    const cols = DIFFS[state.diff].cols;
+    const i = Number(e.currentTarget.dataset.i);
+    let next = null;
+    if (e.key === "ArrowRight") next = i + 1;
+    else if (e.key === "ArrowLeft") next = i - 1;
+    else if (e.key === "ArrowDown") next = i + cols;
+    else if (e.key === "ArrowUp") next = i - cols;
+    if (next !== null) {
+      e.preventDefault();
+      const el = els.board.querySelector(`.mcard[data-i="${next}"]`);
+      if (el) el.focus();
+    }
+  }
+
+  function flip(i, el) {
+    const c = state.deck[i];
+    if (state.lock || state.over || c.matched || el.classList.contains("flipped")) return;
+    if (!state.running) startTimer();
+
+    el.classList.add("flipped");
+    el.setAttribute("aria-label", "Carta " + (i + 1) + ": " + c.e);
+    Sound.flip();
+
+    if (!state.first) {
+      state.first = { i, el, c };
+      return;
+    }
+
+    state.second = { i, el, c };
+    state.moves++;
+    updateHUD();
+
+    if (state.first.c.e === state.second.c.e) {
+      // Pareja
+      state.combo++;
+      state.bestCombo = Math.max(state.bestCombo, state.combo);
+      state.matched++;
+      state.first.el.classList.add("matched");
+      state.second.el.classList.add("matched");
+      state.first.el.setAttribute("aria-label", "Pareja encontrada: " + c.e);
+      state.second.el.setAttribute("aria-label", "Pareja encontrada: " + c.e);
+      Sound.correct();
+      if (state.combo > 1) {
+        els.combo.textContent = `🔥 Combo x${state.combo}`;
+        toast(`Combo x${state.combo}`);
+      }
+      state.first = state.second = null;
+      updateHUD();
+      if (state.matched === DIFFS[state.diff].pairs) setTimeout(endGame, 420);
+    } else {
+      // Fallo
+      state.lock = true;
+      state.combo = 0;
+      els.combo.textContent = "";
+      state.first.el.classList.add("wrong");
+      state.second.el.classList.add("wrong");
+      Sound.wrong();
+      setTimeout(() => {
+        [state.first, state.second].forEach((s) => {
+          if (!s) return;
+          s.el.classList.remove("flipped", "wrong");
+          s.el.setAttribute("aria-label", "Carta " + (s.i + 1) + " boca abajo");
+        });
+        state.first = state.second = null;
+        state.lock = false;
+      }, 780);
+    }
+  }
+
+  function peek() {
+    if (state.over || state.peeks <= 0 || state.lock) return;
+    state.peeks--;
+    els.peek.textContent = `👀 Ver tablero (${state.peeks})`;
+    els.peek.disabled = state.peeks === 0;
+    Sound.flip();
+    state.lock = true;
+    const cards = [...els.board.querySelectorAll(".mcard")];
+    cards.forEach((el) => el.classList.add("flipped"));
+    setTimeout(() => {
+      cards.forEach((el, i) => {
+        if (!state.deck[i].matched) {
+          el.classList.remove("flipped");
+          el.setAttribute("aria-label", "Carta " + (i + 1) + " boca abajo");
+        }
+      });
+      state.lock = false;
+    }, 1100);
+    if (!state.running) startTimer();
+  }
+
+  function startTimer() {
+    state.running = true;
+    state.startedAt = performance.now() - state.elapsed;
+    state.timerId = setInterval(() => {
+      state.elapsed = performance.now() - state.startedAt;
+      els.time.textContent = fmtTime(state.elapsed);
+    }, 250);
+  }
+  function stopTimer() {
+    if (state.timerId) clearInterval(state.timerId);
+    state.timerId = null;
+    state.running = false;
+  }
+
+  function updateHUD() {
+    const d = DIFFS[state.diff];
+    els.pairs.textContent = `${state.matched}/${d.pairs}`;
+    els.moves.textContent = state.moves;
+    els.time.textContent = fmtTime(state.elapsed);
+    els.score.textContent = state.score || "—";
+  }
+
+  function endGame() {
+    state.over = true;
+    stopTimer();
+    const d = DIFFS[state.diff];
+    const seconds = state.elapsed / 1000;
+    const extra = Math.max(0, state.moves - d.pairs);
+    const score = Math.max(50, Math.round(
+      d.base - extra * 20 - seconds * 2 + state.bestCombo * 30
+    ));
+    state.score = score;
+    updateHUD();
+    const bestKey = "memoria:best:" + state.diff;
+    const prevBest = Store.get(bestKey, null);
+    const isBest = prevBest === null || score > prevBest;
+    Store.best(bestKey, score, true);
+    Store.best("memoria:best", score, true);
+    Sound.win();
+    confetti({ count: 160 });
+
+    modal({
+      title: "🎉 ¡Tablero completado!",
+      body: `<p>${d.pairs} parejas en <b>${state.moves}</b> movimientos y <b>${fmtTime(state.elapsed)}</b>.</p>
+             <p style="font-size:1.6rem;font-weight:800;color:var(--neon-lime);margin:10px 0">${score} puntos</p>
+             ${state.bestCombo > 1 ? `<p class="muted">Mejor combo: x${state.bestCombo}</p>` : ""}
+             ${isBest ? '<p class="muted">🏆 ¡Nuevo récord personal!</p>' : `<p class="muted">Récord: ${Store.get(bestKey, score)} pts</p>`}`,
+      actions: [
+        { label: "Otra partida", value: "again", primary: true },
+        { label: "Inicio", value: "home" },
+      ],
+    }).then((act) => {
+      if (act === "again") newGame();
+      else if (act === "home") location.href = "../index.html";
+    });
+  }
+
+  els.peek.addEventListener("click", peek);
+  els.restart.addEventListener("click", () => { Sound.click(); newGame(); });
+
+  buildDiffs();
+  newGame();
+})();
+</script>
+</body>
+</html>

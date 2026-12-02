@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🧱 Bloques — Mini Juegos</title>
+<meta name="description" content="Constructor isométrico: coloca y rompe bloques, elige materiales y guarda tu mundo.">
+<link rel="stylesheet" href="../assets/css/shared.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧱</text></svg>">
+<style>
+  .game-shell { width: min(1080px, 100%); margin: 0 auto; }
+
+  .stage {
+    position: relative;
+    border-radius: var(--r-lg);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background:
+      radial-gradient(900px 500px at 50% 0%, rgba(53,230,255,0.10), transparent 60%),
+      linear-gradient(180deg, #0a0e1c, #070a14);
+    box-shadow: var(--shadow-2);
+    touch-action: none;
+  }
+  #world { display: block; width: 100%; height: clamp(320px, 58vh, 620px); cursor: crosshair; }
+
+  .palette {
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+    margin-top: 14px;
+  }
+  .swatch {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 12px 7px 8px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text-dim);
+    font: inherit; font-size: 0.82rem; font-weight: 600;
+    transition: all 0.16s var(--ease);
+  }
+  .swatch:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+  .swatch[aria-pressed="true"] { border-color: var(--neon-cyan); box-shadow: var(--glow-cyan); color: var(--text); background: rgba(53,230,255,0.10); }
+  .swatch i { width: 18px; height: 18px; border-radius: 5px; display: block; box-shadow: inset 0 -3px 0 rgba(0,0,0,0.35); }
+
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
+  .mode-toggle { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 999px; overflow: hidden; }
+  .mode-toggle button {
+    border: none; background: transparent; color: var(--text-dim);
+    padding: 8px 16px; font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer;
+  }
+  .mode-toggle button[aria-pressed="true"] { background: var(--grad-a); color: #04121a; }
+
+  .zoom-hint { position: absolute; right: 12px; bottom: 10px; color: var(--text-faint); font-size: 0.74rem; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="game-shell">
+
+    <header class="game-head">
+      <div class="title">
+        <span class="emoji">🧱</span>
+        <div>
+          <h1>Bloques</h1>
+          <div class="sub">Constructor isométrico · mundo guardable</div>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn btn-sm btn-ghost" href="../index.html">← Inicio</a>
+        <span id="soundSlot"></span>
+      </div>
+    </header>
+
+    <div class="hud">
+      <div class="stat"><div class="label">Bloques</div><div class="value cyan" id="statBlocks">0</div></div>
+      <div class="stat"><div class="label">Altura máx.</div><div class="value amber" id="statHeight">0</div></div>
+      <div class="stat"><div class="label">Récord</div><div class="value lime" id="statBest">0</div></div>
+      <div class="stat"><div class="label">Acciones</div><div class="value magenta" id="statActions">0</div></div>
+    </div>
+
+    <div class="stage">
+      <canvas id="world" aria-label="Mundo de bloques isométrico"></canvas>
+      <div class="zoom-hint">Arrastra con botón central · rueda para zoom</div>
+    </div>
+
+    <div class="palette" id="palette" role="group" aria-label="Materiales"></div>
+
+    <div class="toolbar">
+      <div class="mode-toggle" role="group" aria-label="Modo">
+        <button id="modePlace" aria-pressed="true">🧱 Colocar</button>
+        <button id="modeBreak" aria-pressed="false">⛏️ Romper</button>
+      </div>
+      <button class="btn btn-sm btn-ghost" id="undoBtn">↶ Deshacer</button>
+      <button class="btn btn-sm btn-ghost" id="gridBtn">▦ Rejilla</button>
+      <button class="btn btn-sm btn-ghost" id="centerBtn">🎯 Centrar</button>
+      <button class="btn btn-sm btn-ghost" id="saveBtn">💾 Guardar</button>
+      <button class="btn btn-sm btn-ghost" id="loadBtn">📂 Cargar</button>
+      <button class="btn btn-sm btn-ghost" id="resetBtn">♻️ Nuevo mundo</button>
+    </div>
+
+  </div>
+</div>
+
+<script src="../assets/js/shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { Sound, Store, toast, modal } = MJ;
+
+  document.getElementById("soundSlot").appendChild(MJ.soundButton());
+
+  /* ---------------- Configuración ---------------- */
+  const WORLD = 28;          // WORLD x WORLD columnas
+  const TW = 64, TH = 32, BH = 32;   // dimensiones isométricas
+  const MAX_H = 12;
+
+  const TYPES = [
+    { id: "grass", name: "Césped", top: "#6fcf5a", left: "#3f8f34", right: "#57b047" },
+    { id: "dirt",  name: "Tierra", top: "#8a5a34", left: "#5f3c22", right: "#764a29" },
+    { id: "stone", name: "Piedra", top: "#a3acbb", left: "#6d7686", right: "#8892a1" },
+    { id: "wood",  name: "Madera", top: "#b5793f", left: "#7d5227", right: "#96602f" },
+    { id: "leaf",  name: "Hojas",  top: "#46a854", left: "#2b6f36", right: "#388a44" },
+    { id: "sand",  name: "Arena",  top: "#e8d9a0", left: "#bda96f", right: "#d3c184" },
+    { id: "water", name: "Agua",   top: "#3fa9dc", left: "#2a6f97", right: "#3089b4", alpha: 0.82 },
+    { id: "brick", name: "Ladrillo", top: "#c25b4a", left: "#8e3d30", right: "#a84b3b" },
+    { id: "glass", name: "Cristal", top: "#a5ecff", left: "#63b6d6", right: "#7fd0ea", alpha: 0.55 },
+  ];
+
+  /* ---------------- Estado ---------------- */
+  const state = {
+    cols: [],            // { h, t }  (t = índice de TYPES)
+    cam: { x: 0, y: 0, zoom: 1 },
+    selected: 0,
+    mode: "place",
+    grid: true,
+    hover: null,
+    undo: [],
+    actions: 0,
+    best: Store.get("bloques:placed", 0),
+    drag: null,
+  };
+
+  const canvas = document.getElementById("world");
+  const ctx = canvas.getContext("2d", { alpha: true });
+  let dpr = 1, W = 0, H = 0;
+
+  /* ---------------- Mundo ---------------- */
+  function idx(x, y) { return y * WORLD + x; }
+
+  function generateWorld() {
+    state.cols = new Array(WORLD * WORLD);
+    for (let y = 0; y < WORLD; y++) {
+      for (let x = 0; x < WORLD; x++) {
+        const n =
+          Math.sin(x * 0.55) * Math.cos(y * 0.48) +
+          Math.sin((x + y) * 0.27) * 0.55 +
+          Math.cos((x - y) * 0.19) * 0.35;
+        let h = Math.round(1.6 + n * 1.15 + Math.random() * 0.5);
+        h = Math.max(1, Math.min(5, h));
+        let t = 0; // césped
+        if (h <= 1) t = Math.random() < 0.45 ? 6 : 5;       // agua / arena
+        else if (h >= 4) t = 2;                              // piedra
+        else if (Math.random() < 0.12) t = 3;                // madera
+        state.cols[idx(x, y)] = { h, t };
+      }
+    }
+    state.undo = [];
+    state.actions = 0;
+  }
+
+  function totalBlocks() {
+    let n = 0;
+    for (const c of state.cols) n += c.h;
+    return n;
+  }
+  function maxHeight() {
+    let m = 0;
+    for (const c of state.cols) if (c.h > m) m = c.h;
+    return m;
+  }
+
+  /* ---------------- Coordenadas ---------------- */
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = canvas.clientWidth;
+    H = canvas.clientHeight;
+    canvas.width = Math.max(1, Math.floor(W * dpr));
+    canvas.height = Math.max(1, Math.floor(H * dpr));
+    draw();
+  }
+
+  function project(x, y, z) {
+    const wx = (x - y) * (TW / 2);
+    const wy = (x + y) * (TH / 2) - z * BH;
+    return {
+      x: (wx - state.cam.x) * state.cam.zoom + W / 2,
+      y: (wy - state.cam.y) * state.cam.zoom + H / 2,
+    };
+  }
+
+  function pick(mx, my) {
+    let best = null, bestDepth = -Infinity;
+    for (let sum = 0; sum <= (WORLD - 1) * 2; sum++) {
+      for (let x = 0; x < WORLD; x++) {
+        const y = sum - x;
+        if (y < 0 || y >= WORLD) continue;
+        const c = state.cols[idx(x, y)];
+        const p = project(x, y, c.h - 1);
+        const dx = Math.abs(mx - p.x) / (TW / 2);
+        const dy = Math.abs(my - p.y) / (TH / 2);
+        if (dx + dy <= 1) {
+          const depth = x + y;
+          if (depth > bestDepth) { bestDepth = depth; best = { x, y }; }
+        }
+      }
+    }
+    return best;
+  }
+
+  /* ---------------- Dibujo ---------------- */
+  function draw() {
+    if (!W || !H) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const zoom = state.cam.zoom;
+
+    // Suelo base (elipse suave)
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    const c0 = project(WORLD / 2 - 0.5, WORLD / 2 - 0.5, 0);
+    const grad = ctx.createRadialGradient(c0.x, c0.y, 10, c0.x, c0.y, WORLD * TW * 0.42 * zoom);
+    grad.addColorStop(0, "rgba(53,230,255,0.10)");
+    grad.addColorStop(1, "rgba(53,230,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+
+    // Columnas de atrás hacia adelante
+    for (let sum = 0; sum <= (WORLD - 1) * 2; sum++) {
+      for (let x = 0; x < WORLD; x++) {
+        const y = sum - x;
+        if (y < 0 || y >= WORLD) continue;
+        const c = state.cols[idx(x, y)];
+        const base = project(x, y, 0);
+        const topY = base.y - (c.h - 1) * BH * zoom;
+        if (base.x < -TW * zoom || base.x > W + TW * zoom) continue;
+        if (topY > H + BH * zoom || base.y < -BH * zoom) continue;
+
+        for (let z = 0; z < c.h; z++) {
+          drawCube(base.x, base.y - z * BH * zoom, TYPES[c.t], zoom);
+        }
+        if (state.grid) drawGridTop(base.x, topY, zoom);
+      }
+    }
+
+    // Resaltado
+    if (state.hover) {
+      const c = state.cols[idx(state.hover.x, state.hover.y)];
+      const p = project(state.hover.x, state.hover.y, c.h - 1);
+      ctx.save();
+      ctx.strokeStyle = state.mode === "place" ? "#35e6ff" : "#ff5d6c";
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - TH / 2 * zoom);
+      ctx.lineTo(p.x + TW / 2 * zoom, p.y);
+      ctx.lineTo(p.x, p.y + TH / 2 * zoom);
+      ctx.lineTo(p.x - TW / 2 * zoom, p.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawCube(sx, syTop, type, zoom) {
+    const hw = (TW / 2) * zoom;
+    const hh = (TH / 2) * zoom;
+    const bh = BH * zoom;
+
+    ctx.globalAlpha = type.alpha != null ? type.alpha : 1;
+
+    // Cara izquierda
+    ctx.fillStyle = type.left;
+    ctx.beginPath();
+    ctx.moveTo(sx - hw, syTop);
+    ctx.lineTo(sx, syTop + hh);
+    ctx.lineTo(sx, syTop + hh + bh);
+    ctx.lineTo(sx - hw, syTop + bh);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cara derecha
+    ctx.fillStyle = type.right;
+    ctx.beginPath();
+    ctx.moveTo(sx + hw, syTop);
+    ctx.lineTo(sx, syTop + hh);
+    ctx.lineTo(sx, syTop + hh + bh);
+    ctx.lineTo(sx + hw, syTop + bh);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cara superior
+    ctx.fillStyle = type.top;
+    ctx.beginPath();
+    ctx.moveTo(sx, syTop - hh);
+    ctx.lineTo(sx + hw, syTop);
+    ctx.lineTo(sx, syTop + hh);
+    ctx.lineTo(sx - hw, syTop);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = 1;
+  }
+
+  function drawGridTop(sx, sy, zoom) {
+    const hw = (TW / 2) * zoom;
+    const hh = (TH / 2) * zoom;
+    ctx.strokeStyle = "rgba(0,0,0,0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - hh);
+    ctx.lineTo(sx + hw, sy);
+    ctx.lineTo(sx, sy + hh);
+    ctx.lineTo(sx - hw, sy);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  /* ---------------- Acciones ---------------- */
+  function pushUndo(x, y) {
+    const c = state.cols[idx(x, y)];
+    state.undo.push({ x, y, h: c.h, t: c.t });
+    if (state.undo.length > 60) state.undo.shift();
+  }
+
+  function place(x, y) {
+    const c = state.cols[idx(x, y)];
+    if (c.h >= MAX_H) { toast("Altura máxima alcanzada"); Sound.wrong(); return; }
+    pushUndo(x, y);
+    if (c.h === 1 && c.t === 6) c.t = state.selected; // rellenar agua
+    else if (c.h === 0) { c.h = 1; c.t = state.selected; }
+    else c.t = state.selected;
+    c.h++;
+    state.actions++;
+    Sound.place();
+    afterChange();
+  }
+
+  function remove(x, y) {
+    const c = state.cols[idx(x, y)];
+    if (c.h <= 1) {
+      // dejar el suelo vacío (altura 0) no se dibuja; usamos agua como base
+      if (c.h === 1 && c.t === 6) { toast("No puedes quitar el fondo"); return; }
+    }
+    pushUndo(x, y);
+    c.h--;
+    if (c.h <= 0) { c.h = 1; c.t = 6; }
+    state.actions++;
+    Sound.remove();
+    afterChange();
+  }
+
+  function afterChange() {
+    updateHUD();
+    scheduleSave();
+    draw();
+  }
+
+  function undo() {
+    const a = state.undo.pop();
+    if (!a) { toast("Nada que deshacer"); return; }
+    const c = state.cols[idx(a.x, a.y)];
+    c.h = a.h; c.t = a.t;
+    state.actions++;
+    Sound.click();
+    afterChange();
+  }
+
+  /* ---------------- HUD ---------------- */
+  function updateHUD() {
+    const blocks = totalBlocks();
+    document.getElementById("statBlocks").textContent = blocks;
+    document.getElementById("statHeight").textContent = maxHeight();
+    document.getElementById("statActions").textContent = state.actions;
+    if (blocks > state.best) {
+      state.best = blocks;
+      Store.set("bloques:placed", blocks);
+    }
+    document.getElementById("statBest").textContent = state.best;
+  }
+
+  /* ---------------- Guardado ---------------- */
+  let saveTimer = null;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveWorld, 600);
+  }
+
+  function serialize() {
+    return {
+      v: 1,
+      world: WORLD,
+      cols: state.cols.map((c) => [c.h, c.t]),
+    };
+  }
+
+  function saveWorld(silent) {
+    const ok = Store.set("bloques:world", serialize());
+    if (!silent) toast(ok ? "Mundo guardado 💾" : "No se pudo guardar");
+  }
+
+  function loadWorld(silent) {
+    const data = Store.get("bloques:world", null);
+    if (!data || !data.cols || data.cols.length !== WORLD * WORLD) {
+      if (!silent) toast("No hay mundo guardado");
+      return false;
+    }
+    state.cols = data.cols.map(([h, t]) => ({
+      h: Math.max(1, Math.min(MAX_H, h | 0)),
+      t: Math.max(0, Math.min(TYPES.length - 1, t | 0)),
+    }));
+    state.undo = [];
+    if (!silent) { toast("Mundo cargado 📂"); Sound.correct(); }
+    updateHUD();
+    draw();
+    return true;
+  }
+
+  /* ---------------- Interacción ---------------- */
+  function canvasPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  canvas.addEventListener("pointermove", (e) => {
+    const p = canvasPos(e);
+    if (state.drag && state.drag.type === "pan") {
+      state.cam.x -= (e.clientX - state.drag.px) / state.cam.zoom;
+      state.cam.y -= (e.clientY - state.drag.py) / state.cam.zoom;
+      state.drag.px = e.clientX;
+      state.drag.py = e.clientY;
+      draw();
+      return;
+    }
+    state.hover = pick(p.x, p.y);
+    draw();
+  });
+
+  canvas.addEventListener("pointerleave", () => { state.hover = null; draw(); });
+
+  canvas.addEventListener("pointerdown", (e) => {
+    try { canvas.setPointerCapture?.(e.pointerId); } catch (_) { /* puntero no capturable */ }
+    const p = canvasPos(e);
+    if (e.button === 1 || (e.button === 0 && e.shiftKey && !state.hover)) {
+      state.drag = { type: "pan", px: e.clientX, py: e.clientY };
+      e.preventDefault();
+      return;
+    }
+    const hit = pick(p.x, p.y);
+    if (!hit) return;
+    state.hover = hit;
+    const breaking = state.mode === "break" || e.button === 2 || e.altKey;
+    if (breaking) remove(hit.x, hit.y);
+    else place(hit.x, hit.y);
+  });
+
+  canvas.addEventListener("pointerup", () => { state.drag = null; });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const p = canvasPos(e);
+    const old = state.cam.zoom;
+    const next = Math.min(2.4, Math.max(0.45, old * (e.deltaY > 0 ? 0.9 : 1.1)));
+    if (next === old) return;
+    // Zoom hacia el cursor
+    const wx = (p.x - W / 2) / old + state.cam.x;
+    const wy = (p.y - H / 2) / old + state.cam.y;
+    state.cam.zoom = next;
+    state.cam.x = wx - (p.x - W / 2) / next;
+    state.cam.y = wy - (p.y - H / 2) / next;
+    draw();
+  }, { passive: false });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const n = Number(e.key);
+    if (n >= 1 && n <= TYPES.length) { selectType(n - 1); return; }
+    const k = e.key.toLowerCase();
+    if (k === "g") { toggleGrid(); }
+    else if (k === "z" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+    else if (k === "b") { setMode("break"); }
+    else if (k === "p") { setMode("place"); }
+  });
+
+  /* ---------------- UI ---------------- */
+  function buildPalette() {
+    const pal = document.getElementById("palette");
+    pal.innerHTML = "";
+    TYPES.forEach((t, i) => {
+      const b = document.createElement("button");
+      b.className = "swatch";
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(i === state.selected));
+      b.innerHTML = `<i style="background:${t.top}"></i>${t.name}`;
+      b.title = `${t.name} (tecla ${i + 1})`;
+      b.addEventListener("click", () => selectType(i));
+      pal.appendChild(b);
+    });
+  }
+
+  function selectType(i) {
+    state.selected = i;
+    document.querySelectorAll(".swatch").forEach((el, k) => el.setAttribute("aria-pressed", String(k === i)));
+    Sound.click();
+  }
+
+  function setMode(m) {
+    state.mode = m;
+    document.getElementById("modePlace").setAttribute("aria-pressed", String(m === "place"));
+    document.getElementById("modeBreak").setAttribute("aria-pressed", String(m === "break"));
+    canvas.style.cursor = m === "place" ? "crosshair" : "not-allowed";
+    Sound.click();
+  }
+
+  function toggleGrid() {
+    state.grid = !state.grid;
+    document.getElementById("gridBtn").setAttribute("aria-pressed", String(state.grid));
+    toast(state.grid ? "Rejilla activada" : "Rejilla oculta");
+    draw();
+  }
+
+  function centerView() {
+    state.cam.x = 0;
+    state.cam.y = 0;
+    state.cam.zoom = 1;
+    draw();
+  }
+
+  document.getElementById("modePlace").addEventListener("click", () => setMode("place"));
+  document.getElementById("modeBreak").addEventListener("click", () => setMode("break"));
+  document.getElementById("undoBtn").addEventListener("click", undo);
+  document.getElementById("gridBtn").addEventListener("click", toggleGrid);
+  document.getElementById("centerBtn").addEventListener("click", centerView);
+  document.getElementById("saveBtn").addEventListener("click", () => saveWorld(false));
+  document.getElementById("loadBtn").addEventListener("click", () => { if (loadWorld(false)) centerView(); });
+  document.getElementById("resetBtn").addEventListener("click", async () => {
+    Sound.click();
+    const ok = await modal({
+      title: "¿Crear un mundo nuevo?",
+      body: "<p>Se reemplazará el mundo actual. Puedes guardar antes si quieres conservarlo.</p>",
+      actions: [
+        { label: "Cancelar", value: false },
+        { label: "Nuevo mundo", value: true, primary: true },
+      ],
+    });
+    if (ok) { generateWorld(); centerView(); updateHUD(); draw(); scheduleSave(); toast("Mundo nuevo generado"); }
+  });
+
+  /* ---------------- Arranque ---------------- */
+  function init() {
+    generateWorld();
+    buildPalette();
+    if (!loadWorld(true)) {
+      // Mundo recién generado: no sobrescribir el guardado hasta que haya cambios.
+    }
+    centerView();
+    updateHUD();
+    resize();
+    window.addEventListener("resize", resize);
+    // Guardar al salir
+    window.addEventListener("beforeunload", () => saveWorld(true));
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

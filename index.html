@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Juegos Web — Arcade</title>
+<meta name="description" content="Colección de mini-juegos en HTML, CSS y JavaScript puro. Sin instalación.">
+<link rel="stylesheet" href="assets/css/shared.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">🎮</div>
+      <div>
+        Mini Juegos
+        <small>Arcade web · sin instalación</small>
+      </div>
+    </div>
+    <div class="row" id="topActions"></div>
+  </header>
+
+  <section class="hero">
+    <span class="badge">HTML · CSS · JS puro</span>
+    <h1>Elige tu juego</h1>
+    <p>Tres juegos rápidos que corren en cualquier navegador, incluso sin conexión.
+       Tus récords se guardan automáticamente en este dispositivo.</p>
+  </section>
+
+  <main class="games-grid" id="gamesGrid"></main>
+
+  <footer class="footer">
+    Hecho con <a href="https://developer.mozilla.org/es/docs/Web" target="_blank" rel="noopener">HTML + CSS + JS</a> ·
+    Sin frameworks, sin build, sin cookies.
+  </footer>
+</div>
+
+<script src="assets/js/shared.js"></script>
+<script>
+(function () {
+  "use strict";
+  const { Sound, soundButton } = MJ;
+
+  const GAMES = [
+    {
+      id: "adivina",
+      emoji: "🔢",
+      title: "Adivina el Número",
+      desc: "Encuentra el número secreto con pistas de rango y cercanía. Cuantas menos intentos, más puntos.",
+      tag: "Lógica",
+      accent: "linear-gradient(135deg,#35e6ff,#9d7bff)",
+      bestKey: "adivina:best",
+      bestFmt: (v) => v + " pts",
+      href: "games/adivina.html",
+    },
+    {
+      id: "bloques",
+      emoji: "🧱",
+      title: "Bloques",
+      desc: "Constructor isométrico: coloca y rompe bloques, elige materiales y guarda tu mundo.",
+      tag: "Creativo",
+      accent: "linear-gradient(135deg,#9dff5c,#35e6ff)",
+      bestKey: "bloques:placed",
+      bestFmt: (v) => v + " bloques",
+      href: "games/bloques.html",
+    },
+    {
+      id: "memoria",
+      emoji: "🃏",
+      title: "Memoria",
+      desc: "Encuentra las parejas de personajes. Modo zen o contrarreloj: tú decides la presión.",
+      tag: "Agilidad",
+      accent: "linear-gradient(135deg,#ff4fd8,#ffc857)",
+      bestKey: "memoria:best",
+      bestFmt: (v) => v + " pts",
+      href: "games/memoria.html",
+    },
+  ];
+
+  // Acciones superiores: sonido + reiniciar récords
+  const topActions = document.getElementById("topActions");
+  topActions.appendChild(soundButton());
+
+  const resetBtn = document.createElement("button");
+  resetBtn.className = "btn btn-sm btn-ghost";
+  resetBtn.type = "button";
+  resetBtn.textContent = "♻️ Reiniciar récords";
+  resetBtn.addEventListener("click", async () => {
+    Sound.click();
+    const ok = await MJ.modal({
+      title: "¿Borrar todos los récords?",
+      body: "<p>Se eliminarán los puntajes y mundos guardados en este dispositivo. Esta acción no se puede deshacer.</p>",
+      actions: [
+        { label: "Cancelar", value: false },
+        { label: "Sí, borrar", value: true, primary: true },
+      ],
+    });
+    if (ok) {
+      ["adivina:best", "bloques:placed", "bloques:world", "memoria:best", "memoria:stats"].forEach((k) => MJ.Store.remove(k));
+      MJ.toast("Récords borrados");
+      render();
+    }
+  });
+  topActions.appendChild(resetBtn);
+
+  function render() {
+    const grid = document.getElementById("gamesGrid");
+    grid.innerHTML = "";
+    for (const g of GAMES) {
+      const best = MJ.Store.get(g.bestKey, null);
+      const card = document.createElement("a");
+      card.className = "card game-card";
+      card.href = g.href;
+      card.style.setProperty("--accent", g.accent);
+      card.innerHTML = `
+        <div class="emoji">${g.emoji}</div>
+        <h3>${g.title}</h3>
+        <p>${g.desc}</p>
+        <div class="meta">
+          <span class="tag">${g.tag}</span>
+          <span class="best">${best !== null ? "🏆 " + g.bestFmt(best) : "Sin récord"}</span>
+        </div>`;
+      card.addEventListener("mouseenter", () => Sound.hover());
+      grid.appendChild(card);
+    }
+  }
+
+  render();
+  window.addEventListener("storage", render);
+})();
+</script>
+</body>
+</html>
