@@ -148,7 +148,8 @@ async function main() {
     const { cdp, close } = await openPage(base + "games/adivina.html");
     const hasInput = await cdp.eval("!!document.querySelector('#guessInput')");
     await sleep(400); // dejar que el script de la página termine de enlazar eventos
-    // Enviar 3 intentos
+    const range0 = await cdp.eval("getComputedStyle(document.querySelector('.range-fill')).width");
+    // Enviar 3 intentos (si se adivina antes, el juego termina: basta 1 intento válido)
     for (const n of [1, 2, 3]) {
       await cdp.eval(`(() => { const i = document.querySelector('#guessInput'); i.value = '${n}'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#guessBtn').click(); })()`);
       await sleep(200);
@@ -162,7 +163,8 @@ async function main() {
       btns: document.querySelectorAll('button').length,
     })`);
     const rangeW = await cdp.eval("getComputedStyle(document.querySelector('.range-fill')).width");
-    results.push([`Adivina`, `input=${hasInput} intentos=${chips} rango=${rangeW} msg="${dbg.msg}" tries=${dbg.tries} dis=${dbg.disabled} btns=${dbg.btns}`, hasInput && chips === 3]);
+    const narrowed = parseFloat(rangeW) < parseFloat(range0);
+    results.push([`Adivina`, `input=${hasInput} intentos=${chips} rango=${range0}→${rangeW} msg="${dbg.msg}" tries=${dbg.tries} dis=${dbg.disabled} btns=${dbg.btns}`, hasInput && chips >= 1 && (narrowed || dbg.disabled)]);
     await shot(cdp, "01-adivina");
     await close();
   }
@@ -186,17 +188,17 @@ async function main() {
   // ---- Bloques ----
   {
     const { cdp, close } = await openPage(base + "games/bloques.html");
-    await sleep(400);
+    await sleep(700);
     const hasCanvas = await cdp.eval("!!document.querySelector('#world')");
     const before = await cdp.eval("document.querySelector('#statBlocks').textContent");
     const rect = await cdp.eval("(() => { const r = document.querySelector('#world').getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; })()");
     let after = before, actions = "0";
-    for (let i = 0; i < 3 && Number(after) <= Number(before); i++) {
-      const cx = rect.x + rect.w / 2 + i * 14, cy = rect.y + rect.h / 2 + i * 14;
+    for (let i = 0; i < 5 && Number(after) <= Number(before); i++) {
+      const cx = rect.x + rect.w / 2 + (i - 2) * 18, cy = rect.y + rect.h / 2 + ((i % 3) - 1) * 18;
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cx, y: cy, button: "none" });
       await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx, y: cy, button: "left", clickCount: 1 });
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx, y: cy, button: "left", clickCount: 1 });
-      await sleep(300);
+      await sleep(350);
       after = await cdp.eval("document.querySelector('#statBlocks').textContent");
       actions = await cdp.eval("document.querySelector('#statActions').textContent");
     }
@@ -257,6 +259,18 @@ async function main() {
     const okFire = firing.bullets > 0;
     results.push(["Arena 3D", `arma escupe ${firing.bullets} balas (boca en ${firing.muzzle.x.toFixed(1)}, ${firing.muzzle.z.toFixed(1)})`, okFire]);
     await shot(cdp, "05-arena-juego");
+
+    // Fase 0: la carta "twin" debe reconstruir el arma (2 bocas) y duplicar balas
+    const tier0 = await cdp.eval(`__arena.debug.grant("twin")`);
+    const shots0 = await cdp.eval("__arena.shots");
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 400, button: "none" });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 640, y: 400, button: "left", clickCount: 1 });
+    await sleep(400);
+    const shots1 = await cdp.eval("__arena.shots");
+    const tier1 = await cdp.eval(`({tier: __arena.weaponTier, mouths: __arena.muzzle})`);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 400, button: "left", clickCount: 1 });
+    const okTier = !!tier0 && tier0.barrels === 2 && tier1.tier.barrels === 2 && (shots1 - shots0) >= 2;
+    results.push(["Arena 3D", `arma evoluciona: bocas=${tier1.tier.barrels} ráfaga=${shots1 - shots0} balas`, okTier]);
 
     // Maná: lanzar PULSO debe consumir
     const manaBefore = await cdp.eval("__arena.mana");

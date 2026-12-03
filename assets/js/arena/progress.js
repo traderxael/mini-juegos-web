@@ -74,7 +74,12 @@
 
       applyUpgrade: function (id) {
         for (var i = 0; i < A.UPGRADES.length; i++) {
-          if (A.UPGRADES[i].id === id) { A.UPGRADES[i].apply(player); return true; }
+          if (A.UPGRADES[i].id === id) {
+            A.UPGRADES[i].apply(player);
+            /* El arma se reconstruye según las mejoras (bocas, grosor, aro...). */
+            if (player.onUpgrade) player.onUpgrade(id);
+            return true;
+          }
         }
         return false;
       },

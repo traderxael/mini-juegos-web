@@ -55,14 +55,29 @@
     gunBody.position.z = 0.12;
     weapon.add(gunBody);
 
-    var barrel = U.body(new THREE.CylinderGeometry(0.075, 0.095, 0.4, 10), 0x2a3560, 1.08);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(0, 0.02, 0.44);
-    weapon.add(barrel);
+    /* Cañones: uno por boca de la ráfaga (máximo 3 a la vista). Cada grupo
+     * lleva su tubo y su aro emisor; los extra se encienden con "twin". */
+    var barrels = [];
+    var ringGeo = new THREE.TorusGeometry(0.1, 0.028, 8, 14);
+    for (var bi = 0; bi < 3; bi++) {
+      var bgrp = new THREE.Group();
+      bgrp.position.set((bi - 1) * 0.16, 0, 0);
+      var tube = U.body(new THREE.CylinderGeometry(0.075, 0.095, 0.4, 10), 0x2a3560, 1.08);
+      tube.rotation.x = Math.PI / 2;
+      tube.position.set(0, 0.02, 0.44);
+      var bring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x35e6ff }));
+      bring.position.set(0, 0.02, 0.63);
+      bgrp.add(tube); bgrp.add(bring);
+      bgrp.visible = bi === 1; /* el central arranca activo */
+      weapon.add(bgrp);
+      barrels.push({ group: bgrp, ring: bring, tube: tube });
+    }
 
-    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.028, 8, 14), new THREE.MeshBasicMaterial({ color: 0x35e6ff }));
-    ring.position.set(0, 0.02, 0.63);
-    weapon.add(ring);
+    /* Aro extra: se enciende al mejorar los rebotes. */
+    var ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.022, 8, 16), new THREE.MeshBasicMaterial({ color: 0xff4fd8 }));
+    ring2.position.set(0, 0.02, 0.5);
+    ring2.visible = false;
+    weapon.add(ring2);
 
     var cell = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9dff5c }));
     cell.position.set(0, 0.17, 0.02);
@@ -96,9 +111,13 @@
       body: body,
       jet: jet,
       weapon: weapon,
+      barrels: barrels,
+      ring2: ring2,
       muzzle: muzzle,
       flash: flash,
       muzzleOffset: { x: 0.44, z: 1.02 },
+      weaponTier: { barrels: 1, heavy: 0, rapid: 0, bounce: 0, pierce: 0, crit: 0 },
+      _offsets: [{ x: 0.44, z: 1.02 }],
       flashT: 0,
       pos: new THREE.Vector3(0, 0, 0),
       vel: new THREE.Vector3(),
@@ -129,14 +148,53 @@
 
     /* Posición mundial de la boca del cañón. Se deriva del apuntado (no de la
      * matriz del rig, que aún no se ha actualizado en este frame) para que las
-     * balas salgan exactamente por el cañón. */
-    p.muzzlePos = function (out) {
+     * balas salgan exactamente por el cañón. `i` elige la boca (0 = central). */
+    p.muzzlePos = function (out, i) {
+      var o = p._offsets[i || 0] || p._offsets[0];
       var ang = Math.atan2(p.aim.x, p.aim.z);
       var ca = Math.cos(ang), sa = Math.sin(ang);
-      out.x = p.pos.x + p.muzzleOffset.x * ca + p.muzzleOffset.z * sa;
+      out.x = p.pos.x + o.x * ca + o.z * sa;
       out.y = 0.95;
-      out.z = p.pos.z - p.muzzleOffset.x * sa + p.muzzleOffset.z * ca;
+      out.z = p.pos.z - o.x * sa + o.z * ca;
       return out;
+    };
+
+    p.muzzleOffsets = function () { return p._offsets; };
+
+    /* Reconstruye el arma a partir de las mejoras: número de bocas, grosor del
+     * cuerpo, longitud del cañón, aro extra y tamaño de la célula. Barato: solo
+     * toca visibilidad/escala, no crea geometría nueva. */
+    p.refreshWeapon = function () {
+      var m = p.mods;
+      var count = Math.max(1, Math.min(3, m.bullets || 1));
+      var heavy = Math.max(0, m.damage - 1);
+      var rapid = Math.max(0, m.fireRate - 1);
+      p.weaponTier = {
+        barrels: count,
+        heavy: heavy > 0 ? 1 : 0,
+        rapid: rapid > 0 ? 1 : 0,
+        bounce: m.bounces > 1 ? 1 : 0,
+        pierce: m.pierce > 0 ? 1 : 0,
+        crit: m.crit > 0.05 ? 1 : 0,
+      };
+
+      for (var i = 0; i < barrels.length; i++) {
+        barrels[i].group.visible = i < count;
+        barrels[i].group.scale.z = 1 + (m.pierce > 0 ? 0.2 : 0);
+        barrels[i].ring.material.color.setHex(m.crit > 0.05 ? 0xff4fd8 : 0x35e6ff);
+      }
+      ring2.visible = m.bounces > 1;
+      gunBody.scale.set(1 + heavy * 0.35, 1 + heavy * 0.3, 1 + heavy * 0.15);
+      cell.scale.setScalar(1 + rapid * 0.5);
+
+      p._offsets.length = 0;
+      for (i = 0; i < count; i++) {
+        var bx = count === 1 ? 0 : (i - (count - 1) / 2) * 0.16;
+        p._offsets.push({ x: 0.44 + bx, z: 1.02 + (m.pierce > 0 ? 0.1 : 0) });
+      }
+      p.muzzleOffset.x = p._offsets[0].x;
+      p.muzzleOffset.z = p._offsets[0].z;
+      return p.weaponTier;
     };
 
     p.reset = function () {
@@ -148,11 +206,12 @@
       p.alive = true;
       p.mods.speed = 1; p.mods.fireRate = 1; p.mods.damage = 1; p.mods.bulletSpeed = 1;
       p.mods.bounces = 1; p.mods.manaRegen = 1; p.mods.dashCd = 1; p.mods.lifesteal = 0;
-      p.mods.magnet = 3.6; p.mods.pierce = 0; p.mods.crit = 0.05;
+      p.mods.magnet = 3.6; p.mods.pierce = 0; p.mods.crit = 0.05; p.mods.bullets = 1;
       p.recoil = 0; p.flashT = 0;
       flash.visible = false;
       weapon.position.set(0.44, 0.98, 0.3);
       weapon.rotation.set(0, 0, 0);
+      p.refreshWeapon();
       group.position.set(0, 0, 0);
       group.visible = true;
     };

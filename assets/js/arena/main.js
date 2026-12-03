@@ -84,8 +84,10 @@
   }
 
   /* ---------- disparos ---------- */
+  var shotsFired = 0;
   function spawnBullet(x, z, dx, dz) {
     if (bullets.length > 220) return;
+    shotsFired++;
     var m = new THREE.Mesh(bulletGeo, bulletMat);
     m.position.set(x, 0.95, z);
     scene.add(m);
@@ -104,18 +106,23 @@
    * cámara. Sin esto el jugador quedaba sin disparos. */
   var muzzleWorld = new THREE.Vector3();
   player.onFire = function (pos, aim) {
-    player.muzzlePos(muzzleWorld);
+    var mouths = player.muzzleOffsets();
     var n = player.mods.bullets || 1;
     var base = Math.atan2(aim.x, aim.z);
     for (var i = 0; i < n; i++) {
+      /* Reparte la ráfaga entre las bocas visibles (1, 2 o 3 cañones). */
+      player.muzzlePos(muzzleWorld, i % mouths.length);
       var off = n === 1 ? 0 : (i - (n - 1) / 2) * 0.09;
       var a = base + off;
       spawnBullet(muzzleWorld.x, muzzleWorld.z, Math.sin(a), Math.cos(a));
     }
+    player.muzzlePos(muzzleWorld, 0);
     burst(muzzleWorld.x, 1.0, muzzleWorld.z, "amber", 2, 2.2);
     A.Audio.shoot();
     shake = Math.max(shake, 0.05);
   };
+  /* Al elegir carta, el arma cambia de forma (bocas, grosor, aro, célula). */
+  player.onUpgrade = function () { player.refreshWeapon(); };
 
   function spawnEBullet(x, z, dx, dz, speed, dmg) {
     if (eBullets.length > 160) return;
@@ -524,10 +531,21 @@
     get enemies() { return enemies.list.length; },
     get mana() { return player.mana; },
     get bullets() { return bullets.length; },
+    get shots() { return shotsFired; },
     get weapon() { return !!player.weapon; },
+    get weaponTier() { return player.weaponTier; },
     get muzzle() { return { x: player.muzzlePos(muzzleWorld).x, y: muzzleWorld.y, z: muzzleWorld.z }; },
     start: startGame,
     hurt: function (n) { player.hurt(n); },
+    /* Atajos para pruebas: aplicar una mejora sin pasar por las cartas. */
+    debug: {
+      grant: function (id) {
+        if (!progress.applyUpgrade(id)) return null;
+        player.refreshWeapon();
+        return player.weaponTier;
+      },
+      tier: function () { return player.weaponTier; },
+    },
   };
 
   camera.position.set(0, 23, 17);
