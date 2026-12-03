@@ -43,6 +43,11 @@ Sin maná no se lanza nada: el indicador se apaga y el juego avisa.
 **Rebote (mecánica firma):** los disparos rebotan 1 vez en las paredes. Un impacto tras rebote
 hace **×1.5 de daño**, da **+4 de maná** y sube el combo.
 
+**Arma:** blaster caricaturesco en la mano derecha (cuerpo ámbar, cañón azul marino, aro de
+energía cian y célula verde) que apunta siempre al cursor. Escupe desde la boca real del cañón:
+0.14 s de cadencia, 45 m/s, 12 de daño, con retroceso del cañón, fogonazo cónico y una patada
+leve de cámara. La mejora **Disparo doble** abre un abanico de proyectiles.
+
 **Controles:** `WASD` mover · ratón apuntar · clic mantener disparar · `Espacio`/clic derecho dash
 (0.16 s de invulnerabilidad, 1.6 s de recarga) · `E/Q/F` hechizos · `Esc` pausa · `1 2 3` elegir mejora ·
 `R` reiniciar · `M` sonido.
@@ -74,7 +79,7 @@ mini-juegos/
 │   └── js/arena/           # Motor de la arena (scripts clásicos, window.Arena)
 │       ├── util.js         #   toon/outline/eyes/pools/helpers
 │       ├── world.js        #   arena, luces,-grid, portales, estrellas
-│       ├── player.js       #   jugador caricaturesco + maná + hechizos
+│       ├── player.js       #   jugador caricaturesco + arma + maná + hechizos
 │       ├── enemies.js      #   4 enemigos + TITÁN
 │       ├── progress.js     #   oleadas, XP, gemas, 14 mejoras
 │       ├── audio.js        #   SFX sintetizados

@@ -98,6 +98,25 @@
     });
   }
 
+  /* ---------- arma del jugador ---------- */
+  /* El cañón escupe desde su boca real (no desde el centro del jugador), con
+   * abanico si hay mejora de disparo doble, fogonazo, sonido y leve patada de
+   * cámara. Sin esto el jugador quedaba sin disparos. */
+  var muzzleWorld = new THREE.Vector3();
+  player.onFire = function (pos, aim) {
+    player.muzzlePos(muzzleWorld);
+    var n = player.mods.bullets || 1;
+    var base = Math.atan2(aim.x, aim.z);
+    for (var i = 0; i < n; i++) {
+      var off = n === 1 ? 0 : (i - (n - 1) / 2) * 0.09;
+      var a = base + off;
+      spawnBullet(muzzleWorld.x, muzzleWorld.z, Math.sin(a), Math.cos(a));
+    }
+    burst(muzzleWorld.x, 1.0, muzzleWorld.z, "amber", 2, 2.2);
+    A.Audio.shoot();
+    shake = Math.max(shake, 0.05);
+  };
+
   function spawnEBullet(x, z, dx, dz, speed, dmg) {
     if (eBullets.length > 160) return;
     var m = new THREE.Mesh(eBulletGeo, eBulletMat);
@@ -504,6 +523,9 @@
     get wave() { return progress.wave; },
     get enemies() { return enemies.list.length; },
     get mana() { return player.mana; },
+    get bullets() { return bullets.length; },
+    get weapon() { return !!player.weapon; },
+    get muzzle() { return { x: player.muzzlePos(muzzleWorld).x, y: muzzleWorld.y, z: muzzleWorld.z }; },
     start: startGame,
     hurt: function (n) { player.hurt(n); },
   };

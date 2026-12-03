@@ -44,6 +44,49 @@
     jet.position.y = 0.42;
     rig.add(jet);
 
+    /* Arma: blaster caricaturesco en la mano derecha. El cañón apunta a +Z
+     * (el rig ya gira hacia el apuntado), con aro emisor, célula de energía,
+     * empuñadura, fogonazo y retroceso. */
+    var weapon = new THREE.Group();
+    weapon.position.set(0.44, 0.98, 0.3);
+    rig.add(weapon);
+
+    var gunBody = U.body(new THREE.BoxGeometry(0.24, 0.22, 0.46), 0xffc857, 1.08);
+    gunBody.position.z = 0.12;
+    weapon.add(gunBody);
+
+    var barrel = U.body(new THREE.CylinderGeometry(0.075, 0.095, 0.4, 10), 0x2a3560, 1.08);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 0.02, 0.44);
+    weapon.add(barrel);
+
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.028, 8, 14), new THREE.MeshBasicMaterial({ color: 0x35e6ff }));
+    ring.position.set(0, 0.02, 0.63);
+    weapon.add(ring);
+
+    var cell = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), new THREE.MeshBasicMaterial({ color: 0x9dff5c }));
+    cell.position.set(0, 0.17, 0.02);
+    weapon.add(cell);
+
+    var grip = U.body(new THREE.BoxGeometry(0.11, 0.2, 0.13), 0x1b2244, 1.08);
+    grip.position.set(0, -0.18, -0.02);
+    grip.rotation.x = -0.25;
+    weapon.add(grip);
+
+    /* Punta del cañón: de aquí salen las balas (posición local del muzzle). */
+    var muzzle = new THREE.Object3D();
+    muzzle.position.set(0, 0.02, 0.72);
+    weapon.add(muzzle);
+
+    var flash = new THREE.Mesh(
+      new THREE.ConeGeometry(0.17, 0.36, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.9 })
+    );
+    flash.rotation.x = Math.PI / 2; /* el cono apunta a +Z */
+    flash.position.set(0, 0.02, 0.88);
+    flash.visible = false;
+    weapon.add(flash);
+
     var shadow = A.blobShadow(0.85);
     group.add(shadow);
 
@@ -52,6 +95,11 @@
       rig: rig,
       body: body,
       jet: jet,
+      weapon: weapon,
+      muzzle: muzzle,
+      flash: flash,
+      muzzleOffset: { x: 0.44, z: 1.02 },
+      flashT: 0,
       pos: new THREE.Vector3(0, 0, 0),
       vel: new THREE.Vector3(),
       aim: new THREE.Vector3(0, 0, 1),
@@ -79,6 +127,18 @@
       onHurt: null,
     };
 
+    /* Posición mundial de la boca del cañón. Se deriva del apuntado (no de la
+     * matriz del rig, que aún no se ha actualizado en este frame) para que las
+     * balas salgan exactamente por el cañón. */
+    p.muzzlePos = function (out) {
+      var ang = Math.atan2(p.aim.x, p.aim.z);
+      var ca = Math.cos(ang), sa = Math.sin(ang);
+      out.x = p.pos.x + p.muzzleOffset.x * ca + p.muzzleOffset.z * sa;
+      out.y = 0.95;
+      out.z = p.pos.z - p.muzzleOffset.x * sa + p.muzzleOffset.z * ca;
+      return out;
+    };
+
     p.reset = function () {
       p.pos.set(0, 0, 0);
       p.vel.set(0, 0, 0);
@@ -89,6 +149,10 @@
       p.mods.speed = 1; p.mods.fireRate = 1; p.mods.damage = 1; p.mods.bulletSpeed = 1;
       p.mods.bounces = 1; p.mods.manaRegen = 1; p.mods.dashCd = 1; p.mods.lifesteal = 0;
       p.mods.magnet = 3.6; p.mods.pierce = 0; p.mods.crit = 0.05;
+      p.recoil = 0; p.flashT = 0;
+      flash.visible = false;
+      weapon.position.set(0.44, 0.98, 0.3);
+      weapon.rotation.set(0, 0, 0);
       group.position.set(0, 0, 0);
       group.visible = true;
     };
@@ -119,6 +183,8 @@
       if (!p.alive) {
         p.rig.rotation.z = U.damp(p.rig.rotation.z, Math.PI / 2, 6, dt);
         p.rig.position.y = U.damp(p.rig.position.y, -0.35, 6, dt);
+        p.flashT = 0;
+        flash.visible = false;
         return;
       }
 
@@ -171,6 +237,9 @@
       if (input.firing && p.fireCd <= 0) {
         p.fireCd = 0.14 / p.mods.fireRate;
         p.recoil = 1;
+        p.flashT = 0.055;
+        flash.rotation.z = U.rand(0, U.TAU);
+        flash.scale.setScalar(U.rand(0.8, 1.25));
         if (p.onFire) p.onFire(p.pos, p.aim);
       }
 
@@ -184,6 +253,14 @@
       rig.position.y = Math.sin(p.walk * 2) * 0.05 + p.recoil * 0.06;
       body.scale.set(1 + p.recoil * 0.06, 1 - p.recoil * 0.08, 1 + p.recoil * 0.06);
       jet.scale.y = 0.7 + Math.min(1.4, Math.hypot(p.vel.x, p.vel.z) * 0.12) + Math.sin(p.walk * 6) * 0.08;
+
+      /* Arma: retroceso hacia atrás y culatazo hacia arriba, más el fogonazo. */
+      weapon.position.set(0.44, 0.98 + Math.sin(p.walk * 2) * 0.02, 0.3 - p.recoil * 0.11);
+      weapon.rotation.x = -p.recoil * 0.34;
+      if (p.flashT > 0) {
+        p.flashT -= dt;
+        if (p.flashT <= 0) { p.flashT = 0; flash.visible = false; }
+      }
 
       /* Parpadeo al recibir daño. */
       rig.visible = p.iframes > 0 ? Math.floor(p.iframes * 20) % 2 === 0 : true;

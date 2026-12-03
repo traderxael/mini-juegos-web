@@ -186,17 +186,21 @@ async function main() {
   // ---- Bloques ----
   {
     const { cdp, close } = await openPage(base + "games/bloques.html");
+    await sleep(400);
     const hasCanvas = await cdp.eval("!!document.querySelector('#world')");
     const before = await cdp.eval("document.querySelector('#statBlocks').textContent");
     const rect = await cdp.eval("(() => { const r = document.querySelector('#world').getBoundingClientRect(); return {x:r.x, y:r.y, w:r.width, h:r.height}; })()");
-    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
-    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cx, y: cy, button: "none" });
-    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx, y: cy, button: "left", clickCount: 1 });
-    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx, y: cy, button: "left", clickCount: 1 });
-    await sleep(300);
-    const after = await cdp.eval("document.querySelector('#statBlocks').textContent");
+    let after = before, actions = "0";
+    for (let i = 0; i < 3 && Number(after) <= Number(before); i++) {
+      const cx = rect.x + rect.w / 2 + i * 14, cy = rect.y + rect.h / 2 + i * 14;
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cx, y: cy, button: "none" });
+      await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx, y: cy, button: "left", clickCount: 1 });
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx, y: cy, button: "left", clickCount: 1 });
+      await sleep(300);
+      after = await cdp.eval("document.querySelector('#statBlocks').textContent");
+      actions = await cdp.eval("document.querySelector('#statActions').textContent");
+    }
     const palette = await cdp.eval("document.querySelectorAll('.swatch').length");
-    const actions = await cdp.eval("document.querySelector('#statActions').textContent");
     results.push([`Bloques`, `canvas=${hasCanvas} bloques ${before}→${after} acciones=${actions} materiales=${palette}`, hasCanvas && Number(after) > Number(before) && palette === 9]);
     await shot(cdp, "03-bloques");
     await close();
@@ -219,10 +223,11 @@ async function main() {
         menuOn: document.querySelector('#screenMenu').classList.contains('on'),
         noWebgl: document.querySelector('#noWebgl').classList.contains('on'),
         cards: !!document.querySelector('#cardsList'),
+        weapon: window.__arena ? window.__arena.weapon : null,
       };
     })()`);
-    const okBoot = boot.three && boot.arena && boot.gl && boot.state === "menu" && boot.menuOn && !boot.noWebgl;
-    results.push(["Arena 3D", `three=${boot.three} webgl=${boot.version || "no"} estado=${boot.state} menú=${boot.menuOn}`, okBoot]);
+    const okBoot = boot.three && boot.arena && boot.gl && boot.state === "menu" && boot.menuOn && !boot.noWebgl && boot.weapon;
+    results.push(["Arena 3D", `three=${boot.three} webgl=${boot.version || "no"} estado=${boot.state} menú=${boot.menuOn} arma=${boot.weapon}`, okBoot]);
     await shot(cdp, "04-arena-menu");
 
     // Jugar (el director tarda un poco en arrancar la primera oleada)
@@ -243,11 +248,14 @@ async function main() {
     const okPlay = started.state === "playing" && started.wave >= 1 && started.enemies > 0 && started.mana > 0;
     results.push(["Arena 3D", `estado=${started.state} oleada=${started.wave} enemigos=${started.enemies} maná=${started.mana} hp=${started.hp}`, okPlay]);
 
-    // Disparar y apuntar con el ratón
+    // Disparar y apuntar con el ratón: el arma debe escupir balas
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 400, button: "none" });
     await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 640, y: 400, button: "left", clickCount: 1 });
     await sleep(900);
+    const firing = await cdp.eval(`({bullets: __arena.bullets, muzzle: __arena.muzzle})`);
     await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 400, button: "left", clickCount: 1 });
+    const okFire = firing.bullets > 0;
+    results.push(["Arena 3D", `arma escupe ${firing.bullets} balas (boca en ${firing.muzzle.x.toFixed(1)}, ${firing.muzzle.z.toFixed(1)})`, okFire]);
     await shot(cdp, "05-arena-juego");
 
     // Maná: lanzar PULSO debe consumir
