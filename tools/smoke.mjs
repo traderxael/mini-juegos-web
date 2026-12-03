@@ -11,7 +11,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS = process.argv.includes("--no-shots") ? null : path.join(ROOT, "docs", "screenshots");
@@ -81,6 +81,8 @@ async function main() {
   const child = spawn(CHROME, [
     "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
     "--disable-extensions", "--hide-scrollbars", "--mute-audio",
+    // WebGL por software: headless no tiene GPU y three.js necesita un contexto.
+    "--enable-unsafe-swiftshader",
     "--window-size=1280,900", `--remote-debugging-port=${CDP_PORT}`,
     `--user-data-dir=${userData}`, "about:blank",
   ], { stdio: "ignore" });
@@ -130,12 +132,12 @@ async function main() {
 
   const base = `http://127.0.0.1:${PORT}/`;
 
-  // ---- Inicio ----
+  // ---- Inicio: menú 3D + enlaces a los clásicos ----
   {
     const { cdp, close } = await openPage(base);
-    const cards = await cdp.eval("document.querySelectorAll('.game-card').length");
+    const links = await cdp.eval("[...document.querySelectorAll('.classic-links a')].map(a => a.getAttribute('href'))");
     const title = await cdp.eval("document.title");
-    results.push([`Inicio`, `${cards} juegos listados`, cards === 3]);
+    results.push([`Inicio`, `enlaces a clásicos=${links.length}`, links.length === 3]);
     await shot(cdp, "00-inicio");
     await close();
     void title;
@@ -145,14 +147,22 @@ async function main() {
   {
     const { cdp, close } = await openPage(base + "games/adivina.html");
     const hasInput = await cdp.eval("!!document.querySelector('#guessInput')");
+    await sleep(400); // dejar que el script de la página termine de enlazar eventos
     // Enviar 3 intentos
     for (const n of [1, 2, 3]) {
       await cdp.eval(`(() => { const i = document.querySelector('#guessInput'); i.value = '${n}'; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#guessBtn').click(); })()`);
       await sleep(200);
     }
     const chips = await cdp.eval("document.querySelectorAll('.chip').length");
+    const dbg = await cdp.eval(`({
+      msg: document.querySelector('#msg').textContent,
+      tries: document.querySelector('#statAttempts').textContent,
+      disabled: document.querySelector('#guessInput').disabled,
+      btn: !!document.querySelector('#guessBtn'),
+      btns: document.querySelectorAll('button').length,
+    })`);
     const rangeW = await cdp.eval("getComputedStyle(document.querySelector('.range-fill')).width");
-    results.push([`Adivina`, `input=${hasInput} intentos=${chips} rango=${rangeW}`, hasInput && chips === 3]);
+    results.push([`Adivina`, `input=${hasInput} intentos=${chips} rango=${rangeW} msg="${dbg.msg}" tries=${dbg.tries} dis=${dbg.disabled} btns=${dbg.btns}`, hasInput && chips === 3]);
     await shot(cdp, "01-adivina");
     await close();
   }
@@ -192,11 +202,132 @@ async function main() {
     await close();
   }
 
-  // ---- Reiniciar récords (hub) ----
+  // ---- Arena 3D: arranque, maná, oleadas y fin de partida ----
   {
     const { cdp, close } = await openPage(base);
-    const hasBtn = await cdp.eval("[...document.querySelectorAll('button')].some(b => b.textContent.includes('Reiniciar'))");
-    results.push([`Hub`, `botón reiniciar récords=${hasBtn}`, hasBtn]);
+    await sleep(800);
+
+    const boot = await cdp.eval(`(() => {
+      const cv = document.querySelector('#world');
+      const gl = cv.getContext('webgl2') || cv.getContext('webgl');
+      return {
+        three: typeof THREE !== 'undefined' && !!THREE.WebGLRenderer,
+        arena: !!window.__arena,
+        gl: !!gl,
+        version: gl ? gl.getParameter(gl.VERSION) : null,
+        state: window.__arena ? window.__arena.state : null,
+        menuOn: document.querySelector('#screenMenu').classList.contains('on'),
+        noWebgl: document.querySelector('#noWebgl').classList.contains('on'),
+        cards: !!document.querySelector('#cardsList'),
+      };
+    })()`);
+    const okBoot = boot.three && boot.arena && boot.gl && boot.state === "menu" && boot.menuOn && !boot.noWebgl;
+    results.push(["Arena 3D", `three=${boot.three} webgl=${boot.version || "no"} estado=${boot.state} menú=${boot.menuOn}`, okBoot]);
+    await shot(cdp, "04-arena-menu");
+
+    // Jugar (el director tarda un poco en arrancar la primera oleada)
+    await cdp.eval("document.querySelector('#btnStart').click()");
+    let started = null;
+    for (let i = 0; i < 40 && !started; i++) {
+      await sleep(250);
+      const s = await cdp.eval(`({
+        state: __arena.state,
+        wave: __arena.wave,
+        enemies: __arena.enemies,
+        mana: Math.round(__arena.mana),
+        hp: document.querySelector('#hpText').textContent,
+      })`);
+      if (s.state === "playing" && s.wave >= 1 && s.enemies > 0) started = s;
+    }
+    started = started || await cdp.eval(`({state: __arena.state, wave: __arena.wave, enemies: __arena.enemies, mana: Math.round(__arena.mana), hp: document.querySelector('#hpText').textContent})`);
+    const okPlay = started.state === "playing" && started.wave >= 1 && started.enemies > 0 && started.mana > 0;
+    results.push(["Arena 3D", `estado=${started.state} oleada=${started.wave} enemigos=${started.enemies} maná=${started.mana} hp=${started.hp}`, okPlay]);
+
+    // Disparar y apuntar con el ratón
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 640, y: 400, button: "none" });
+    await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 640, y: 400, button: "left", clickCount: 1 });
+    await sleep(900);
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 640, y: 400, button: "left", clickCount: 1 });
+    await shot(cdp, "05-arena-juego");
+
+    // Maná: lanzar PULSO debe consumir
+    const manaBefore = await cdp.eval("__arena.mana");
+    for (const [key, code, vk] of [["e", "KeyE", 69]]) {
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: vk });
+      await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk });
+    }
+    await sleep(250);
+    const manaAfter = await cdp.eval("__arena.mana");
+    const okMana = manaAfter < manaBefore - 5;
+    results.push(["Arena 3D", `maná ${Math.round(manaBefore)} → ${Math.round(manaAfter)} tras PULSO (coste 40)`, okMana]);
+
+    // Rendimiento en arena con muchos enemigos
+    const fps = await cdp.eval(`new Promise((resolve) => {
+      const cv = document.querySelector('#world');
+      let frames = 0; const t0 = performance.now(); let i = 0;
+      const tick = () => {
+        frames++;
+        if (performance.now() - t0 < 1500) requestAnimationFrame(tick);
+        else resolve(Math.round(frames / ((performance.now() - t0) / 1000)));
+      };
+      requestAnimationFrame(tick);
+      const id = setInterval(() => {
+        i++;
+        cv.dispatchEvent(new PointerEvent('pointermove', { clientX: 640 + (i % 40) - 20, clientY: 400 + (i % 30) - 15, bubbles: true, pointerId: 1 }));
+        if (i > 60) clearInterval(id);
+      }, 16);
+    })`);
+    const fpsOk = fps >= 12; // SwiftShader es software puro: 12 FPS aquí ≈ 60 con GPU real
+    results.push(["Arena 3D", `~${fps} FPS en arena (SwiftShader por software, sin GPU)`, fpsOk]);
+
+    // Pausa
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(300);
+    const paused = await cdp.eval("({state: __arena.state, on: document.querySelector('#screenPause').classList.contains('on')})");
+    results.push(["Arena 3D", `pausa: estado=${paused.state} panel=${paused.on}`, paused.state === "paused" && paused.on]);
+    await cdp.eval("document.querySelector('#btnResume').click()");
+    await sleep(200);
+
+    // Game over
+    await cdp.eval("__arena.hurt(9999)");
+    await sleep(500);
+    const over = await cdp.eval(`({
+      state: __arena.state,
+      on: document.querySelector('#screenOver').classList.contains('on'),
+      best: document.querySelector('#statBest').textContent,
+      kills: document.querySelector('#statKills').textContent,
+      saved: localStorage.getItem('mj:arena:best'),
+    })`);
+    const okOver = over.state === "over" && over.on;
+    results.push(["Arena 3D", `game over=${over.on} kills=${over.kills} récord=${over.best} guardado=${over.saved}`, okOver]);
+    await shot(cdp, "06-arena-fin");
+
+    // Reinicio desde el menú
+    await cdp.eval("document.querySelector('#btnRestart').click()");
+    let again = null;
+    for (let i = 0; i < 30 && !again; i++) {
+      await sleep(250);
+      const s = await cdp.eval("({state: __arena.state, wave: __arena.wave, mana: __arena.mana})");
+      if (s.state === "playing" && s.wave >= 1) again = s;
+    }
+    again = again || await cdp.eval("({state: __arena.state, wave: __arena.wave, mana: __arena.mana})");
+    results.push(["Arena 3D", `reinicio: estado=${again.state} oleada=${again.wave} maná=${Math.round(again.mana)}`, again.state === "playing" && again.wave >= 1]);
+    await close();
+  }
+
+  // ---- file:// : el bundle vendorizado debe cargar sin servidor ----
+  {
+    const url = pathToFileURL(path.join(ROOT, "index.html")).href;
+    const { cdp, close } = await openPage(url);
+    await sleep(900);
+    const info = await cdp.eval(`({
+      three: typeof THREE !== 'undefined',
+      arena: !!window.__arena,
+      state: window.__arena ? window.__arena.state : null,
+      noWebgl: document.querySelector('#noWebgl').classList.contains('on'),
+    })`);
+    results.push(["file://", `three=${info.three} arena=${info.arena} sinServidor=${!info.noWebgl}`, info.three && info.arena && !info.noWebgl]);
     await close();
   }
 

@@ -3,133 +3,137 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Mini Juegos Web — Arcade</title>
-<meta name="description" content="Colección de mini-juegos en HTML, CSS y JavaScript puro. Sin instalación.">
+<title>NEÓN ARENA — Mini Juegos Web</title>
+<meta name="description" content="Arena de supervivencia 3D con estética caricaturesca, maná y disparos con rebote. three.js local, sin CDN.">
 <link rel="stylesheet" href="assets/css/shared.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>">
 </head>
-<body>
-<div class="wrap">
+<body class="arena-body">
 
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo">🎮</div>
-      <div>
-        Mini Juegos
-        <small>Arcade web · sin instalación</small>
-      </div>
+<canvas id="world"></canvas>
+
+<div id="noWebgl" class="arena-screen">
+  <div class="panel">
+    <h2>Tu navegador no tiene WebGL</h2>
+    <p>NEÓN ARENA necesita aceleración gráfica. Prueba con Chrome, Edge o Firefox actualizados,
+       o juega los clásicos 2D mientras tanto.</p>
+    <div class="row">
+      <a class="btn btn-primary" href="games/adivina.html">Adivina el Número</a>
+      <a class="btn" href="games/memoria.html">Memoria</a>
+      <a class="btn" href="games/bloques.html">Bloques</a>
     </div>
-    <div class="row" id="topActions"></div>
-  </header>
-
-  <section class="hero">
-    <span class="badge">HTML · CSS · JS puro</span>
-    <h1>Elige tu juego</h1>
-    <p>Tres juegos rápidos que corren en cualquier navegador, incluso sin conexión.
-       Tus récords se guardan automáticamente en este dispositivo.</p>
-  </section>
-
-  <main class="games-grid" id="gamesGrid"></main>
-
-  <footer class="footer">
-    Hecho con <a href="https://developer.mozilla.org/es/docs/Web" target="_blank" rel="noopener">HTML + CSS + JS</a> ·
-    Sin frameworks, sin build, sin cookies.
-  </footer>
+  </div>
 </div>
 
+<!-- ---------- HUD ---------- -->
+<div id="hud" class="arena-hud">
+  <div class="hud-tl">
+    <div class="bar hp"><i id="hpFill"></i><span id="hpText">100 / 100</span></div>
+    <div class="bar mana"><i id="manaFill"></i><span id="manaText">100 / 100</span></div>
+  </div>
+
+  <div class="hud-tc">
+    <div class="wave">OLEADA <b id="waveVal">1</b></div>
+    <div class="clock" id="timeVal">00:00</div>
+    <div class="bar boss" id="bossBar"><i id="bossFill"></i><span>TITÁN</span></div>
+  </div>
+
+  <div class="hud-tr">
+    <div class="score"><small>PUNTOS</small><b id="scoreVal">0</b></div>
+    <div class="best">🏆 <span id="bestVal">0</span></div>
+  </div>
+
+  <div class="hud-bl">
+    <div class="dash"><i></i><span>DASH</span></div>
+    <div class="spells">
+      <div class="spell" id="spellPulse"><kbd>E</kbd><span>PULSO</span><em>40</em></div>
+      <div class="spell" id="spellShield"><kbd>Q</kbd><span>ESCUDO</span><em>30</em></div>
+      <div class="spell" id="spellHeal"><kbd>F</kbd><span>CURAR</span><em>50</em></div>
+    </div>
+  </div>
+
+  <div class="hud-bc">
+    <div class="lvl">NIVEL <b id="levelVal">1</b></div>
+    <div class="bar xp"><i id="xpFill"></i></div>
+    <div class="combo" id="comboVal"></div>
+  </div>
+</div>
+
+<div id="dmgLayer" class="arena-dmg"></div>
+<div id="banner" class="arena-banner"></div>
+
+<!-- ---------- Pantallas ---------- -->
+<div id="screenMenu" class="arena-screen">
+  <div class="panel menu">
+    <span class="badge">3D · three.js local · sin CDN</span>
+    <h1>NEÓN <em>ARENA</em></h1>
+    <p class="lead">Sobrevive oleadas de bichos caricaturescos. Rebota tus tiros en las paredes
+       para cargar maná y encadenar multiplicadores.</p>
+    <div class="row center">
+      <button class="btn btn-primary btn-lg" id="btnStart">▶ JUGAR</button>
+      <button class="btn btn-lg" id="btnSound">🔊</button>
+    </div>
+    <div class="keys">
+      <div><kbd>W A S D</kbd> mover</div>
+      <div><kbd>Mouse</kbd> apuntar</div>
+      <div><kbd>Click</kbd> disparar</div>
+      <div><kbd>Space</kbd> dash</div>
+      <div><kbd>E</kbd> pulso · <kbd>Q</kbd> escudo · <kbd>F</kbd> curar</div>
+      <div><kbd>Esc</kbd> pausa · <kbd>M</kbd> sonido</div>
+    </div>
+    <p class="classic-links">También: <a href="games/adivina.html">Adivina</a> ·
+      <a href="games/memoria.html">Memoria</a> · <a href="games/bloques.html">Bloques</a></p>
+  </div>
+</div>
+
+<div id="screenPause" class="arena-screen">
+  <div class="panel">
+    <h2>Pausa</h2>
+    <p class="lead">Respira. La arena espera.</p>
+    <div class="row center">
+      <button class="btn btn-primary" id="btnResume">Continuar</button>
+      <button class="btn" id="btnRestart">Reiniciar</button>
+      <button class="btn btn-ghost" id="btnMenu">Menú</button>
+    </div>
+  </div>
+</div>
+
+<div id="screenOver" class="arena-screen">
+  <div class="panel">
+    <span class="badge" id="newBest">¡Nuevo récord!</span>
+    <h2>Fin de la partida</h2>
+    <div class="stats">
+      <div><small>Puntos</small><b id="statScore">0</b></div>
+      <div><small>Oleada</small><b id="statWave">1</b></div>
+      <div><small>Bichos</small><b id="statKills">0</b></div>
+      <div><small>Tiempo</small><b id="statTime">00:00</b></div>
+      <div><small>Récord</small><b id="statBest">0</b></div>
+    </div>
+    <div class="row center">
+      <button class="btn btn-primary" id="btnRestart2" onclick="document.getElementById('btnRestart').click()">↻ Otra vez</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('btnMenu').click()">Menú</button>
+    </div>
+  </div>
+</div>
+
+<div id="screenCards" class="arena-screen">
+  <div class="panel">
+    <span class="badge">Subes de nivel</span>
+    <h2>Elige una mejora</h2>
+    <div class="cards" id="cardsList"></div>
+    <p class="hint">Pulsa <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> o haz clic</p>
+  </div>
+</div>
+
+<script src="vendor/three.global.js"></script>
 <script src="assets/js/shared.js"></script>
-<script>
-(function () {
-  "use strict";
-  const { Sound, soundButton } = MJ;
-
-  const GAMES = [
-    {
-      id: "adivina",
-      emoji: "🔢",
-      title: "Adivina el Número",
-      desc: "Encuentra el número secreto con pistas de rango y cercanía. Cuantas menos intentos, más puntos.",
-      tag: "Lógica",
-      accent: "linear-gradient(135deg,#35e6ff,#9d7bff)",
-      bestKey: "adivina:best",
-      bestFmt: (v) => v + " pts",
-      href: "games/adivina.html",
-    },
-    {
-      id: "bloques",
-      emoji: "🧱",
-      title: "Bloques",
-      desc: "Constructor isométrico: coloca y rompe bloques, elige materiales y guarda tu mundo.",
-      tag: "Creativo",
-      accent: "linear-gradient(135deg,#9dff5c,#35e6ff)",
-      bestKey: "bloques:placed",
-      bestFmt: (v) => v + " bloques",
-      href: "games/bloques.html",
-    },
-    {
-      id: "memoria",
-      emoji: "🃏",
-      title: "Memoria",
-      desc: "Encuentra las parejas de personajes. Modo zen o contrarreloj: tú decides la presión.",
-      tag: "Agilidad",
-      accent: "linear-gradient(135deg,#ff4fd8,#ffc857)",
-      bestKey: "memoria:best",
-      bestFmt: (v) => v + " pts",
-      href: "games/memoria.html",
-    },
-  ];
-
-  // Acciones superiores: sonido + reiniciar récords
-  const topActions = document.getElementById("topActions");
-  topActions.appendChild(soundButton());
-
-  const resetBtn = document.createElement("button");
-  resetBtn.className = "btn btn-sm btn-ghost";
-  resetBtn.type = "button";
-  resetBtn.textContent = "♻️ Reiniciar récords";
-  resetBtn.addEventListener("click", async () => {
-    Sound.click();
-    const ok = await MJ.modal({
-      title: "¿Borrar todos los récords?",
-      body: "<p>Se eliminarán los puntajes y mundos guardados en este dispositivo. Esta acción no se puede deshacer.</p>",
-      actions: [
-        { label: "Cancelar", value: false },
-        { label: "Sí, borrar", value: true, primary: true },
-      ],
-    });
-    if (ok) {
-      ["adivina:best", "bloques:placed", "bloques:world", "memoria:best", "memoria:stats"].forEach((k) => MJ.Store.remove(k));
-      MJ.toast("Récords borrados");
-      render();
-    }
-  });
-  topActions.appendChild(resetBtn);
-
-  function render() {
-    const grid = document.getElementById("gamesGrid");
-    grid.innerHTML = "";
-    for (const g of GAMES) {
-      const best = MJ.Store.get(g.bestKey, null);
-      const card = document.createElement("a");
-      card.className = "card game-card";
-      card.href = g.href;
-      card.style.setProperty("--accent", g.accent);
-      card.innerHTML = `
-        <div class="emoji">${g.emoji}</div>
-        <h3>${g.title}</h3>
-        <p>${g.desc}</p>
-        <div class="meta">
-          <span class="tag">${g.tag}</span>
-          <span class="best">${best !== null ? "🏆 " + g.bestFmt(best) : "Sin récord"}</span>
-        </div>`;
-      card.addEventListener("mouseenter", () => Sound.hover());
-      grid.appendChild(card);
-    }
-  }
-
-  render();
-  window.addEventListener("storage", render);
-})();
-</script>
+<script src="assets/js/arena/util.js"></script>
+<script src="assets/js/arena/world.js"></script>
+<script src="assets/js/arena/player.js"></script>
+<script src="assets/js/arena/enemies.js"></script>
+<script src="assets/js/arena/progress.js"></script>
+<script src="assets/js/arena/audio.js"></script>
+<script src="assets/js/arena/hud.js"></script>
+<script src="assets/js/arena/main.js"></script>
 </body>
 </html>

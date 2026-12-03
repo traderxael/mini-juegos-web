@@ -1,15 +1,17 @@
 # 🎮 Mini Juegos Web
 
-Colección de mini-juegos hechos con **HTML + CSS + JavaScript puro** (sin dependencias, sin build). Funcionan offline con solo abrir `index.html` en el navegador.
+**NEÓN ARENA** — arena survival 3D en el navegador — más tres clásicos 2D.
+Todo en **HTML + CSS + JavaScript puro**, sin build y sin CDN: funciona offline abriendo `index.html`.
 
-![Hub](docs/screenshots/00-inicio.png)
+![NEÓN ARENA](docs/screenshots/04-arena-menu.png)
 
 ## 🎯 Juegos
 
 | Juego | Descripción | Controles |
 |---|---|---|
+| ⚡ **NEÓN ARENA** (3D) | Arena survival twin-stick: oleadas, 4 enemigos + TITÁN cada 5 oleadas, 14 mejoras, maná y hechizos, tiros con rebote. | `WASD` mover · ratón apuntar · clic disparar · `Espacio` dash · `E/Q/F` hechizos |
 | 🔢 **Adivina el Número** | 4 dificultades, rango que se estrecha, pistas de cercanía, pista de paridad y racha. | Teclado / ratón |
-| 🧱 **Bloques** | Constructor isométrico 3D: 9 materiales, colocar/romper, deshacer, zoom, autoguardado. | Ratón / touch |
+| 🧱 **Bloques** | Constructor isométrico: 9 materiales, colocar/romper, deshacer, zoom, autoguardado. | Ratón / touch |
 | 🃏 **Memoria** | Parejas con 3 dificultades, combos, vistazo de ayuda y puntuación por tiempo. | Ratón / touch / teclado |
 
 ### Capturas
@@ -17,63 +19,103 @@ Colección de mini-juegos hechos con **HTML + CSS + JavaScript puro** (sin depen
 | | |
 |---|---|
 | ![Adivina](docs/screenshots/01-adivina.png) | ![Memoria](docs/screenshots/02-memoria.png) |
-| ![Bloques](docs/screenshots/03-bloques.png) | |
+| ![Bloques](docs/screenshots/03-bloques.png) | ![Arena en juego](docs/screenshots/05-arena-juego.png) |
+
+## ⚡ NEÓN ARENA
+
+Arena circular con rejilla neón, cámara 3/4 que sigue al jugador y enemigos caricaturescos
+(cápsulas redondeadas, ojos grandes, contorno negro tipo *toon*).
+
+**Bucle:** aguantar oleadas → recoger gemas de XP → elegir 1 de 3 mejoras → subir de nivel →
+cada 5 oleadas aparece el **TITÁN** (2 fases, invoca bichos y dispara ráfagas radiales).
+
+**Maná** (barra azul, máx. 100, +6/s de regen):
+
+| Hechizo | Tecla | Coste | Efecto |
+|---|---|---|---|
+| 🔵 PULSO | `E` | 40 | Onda que daña y empuja a todo lo cercano; rebota en paredes y daña el doble a los que golpea de rebote. |
+| 🛡️ ESCUDO | `Q` | 30 | Absorbe daño durante unos segundos. |
+| 💚 CURAR | `F` | 50 | Recupera vida. |
+
+Se gana maná con el tiempo, con cada gema (+2), cada muerte (+1) y al limpiar oleada (+15).
+Sin maná no se lanza nada: el indicador se apaga y el juego avisa.
+
+**Rebote (mecánica firma):** los disparos rebotan 1 vez en las paredes. Un impacto tras rebote
+hace **×1.5 de daño**, da **+4 de maná** y sube el combo.
+
+**Controles:** `WASD` mover · ratón apuntar · clic mantener disparar · `Espacio`/clic derecho dash
+(0.16 s de invulnerabilidad, 1.6 s de recarga) · `E/Q/F` hechizos · `Esc` pausa · `1 2 3` elegir mejora ·
+`R` reiniciar · `M` sonido.
 
 ## 🚀 Cómo jugar
 
 ### Opción 1 — Abrir directo
-Haz doble clic en `index.html`. No necesitas servidor.
+Doble clic en `index.html`. No necesitas servidor (three.js va vendorizado, no por CDN).
 
-### Opción 2 — Servidor local (recomendado)
+### Opción 2 — Servidor local
 ```bash
-# Con Python
 python -m http.server 8000
-
-# O con Node
-npx serve .
+# o: npx serve .
 ```
 Luego abre <http://localhost:8000>.
 
 ### Opción 3 — GitHub Pages
-El repositorio incluye un workflow que publica el hub en GitHub Pages automáticamente al hacer push a `main`. Actívalo en **Settings → Pages → Source: GitHub Actions**.
+El workflow de `.github/workflows/deploy.yml` publica el hub en GitHub Pages en cada push a `main`.
+En vivo: <https://traderxael.github.io/mini-juegos-web/>.
 
 ## 📁 Estructura
 
 ```
 mini-juegos/
-├── index.html              # Hub / launcher
+├── index.html              # Hub 3D (NEÓN ARENA) + enlaces a los clásicos
 ├── assets/
-│   ├── css/shared.css      # Sistema visual compartido
-│   └── js/shared.js        # Utilidades (audio, storage, confeti)
-├── games/
-│   ├── adivina.html        # 🔢 Adivina el Número
-│   ├── bloques.html        # 🧱 Bloques (constructor isométrico)
-│   └── memoria.html        # 🃏 Memoria
-├── docs/                   # Capturas y documentación
+│   ├── css/shared.css      # Sistema visual compartido + HUD de la arena
+│   ├── js/shared.js        # Utilidades (audio, storage, confeti)
+│   └── js/arena/           # Motor de la arena (scripts clásicos, window.Arena)
+│       ├── util.js         #   toon/outline/eyes/pools/helpers
+│       ├── world.js        #   arena, luces,-grid, portales, estrellas
+│       ├── player.js       #   jugador caricaturesco + maná + hechizos
+│       ├── enemies.js      #   4 enemigos + TITÁN
+│       ├── progress.js     #   oleadas, XP, gemas, 14 mejoras
+│       ├── audio.js        #   SFX sintetizados
+│       ├── hud.js          #   HUD/DOM, números de daño, cartas
+│       └── main.js         #   bucle, input, cámara, colisiones
+├── games/                  # Clásicos 2D (adivina, bloques, memoria)
+├── vendor/three.global.js  # three.js r187 empaquetado como script clásico
+├── tools/                  # build-vendor.mjs, check.js, smoke.mjs
+├── docs/screenshots/       # Capturas generadas por el smoke test
 └── .github/workflows/      # Deploy automático a GitHub Pages
 ```
 
 ## 🛠️ Tecnología
 
-- **Sin frameworks**: HTML5, CSS3 (Grid, Flexbox, Custom Properties) y ES6+.
-- **Canvas 2D** para el juego de bloques (render isométrico con `devicePixelRatio`).
-- **Web Audio API** para efectos de sonido sintetizados (sin archivos de audio).
-- **LocalStorage** para récords y partidas guardadas.
-- **Accesible**: navegación por teclado, `prefers-reduced-motion`, contraste alto.
+- **three.js r187 vendorizado** (`vendor/three.global.js`): el build oficial es ESM y rompería
+  `file://`; `tools/build-vendor.mjs` lo reempaqueta como script clásico con `window.THREE`.
+  Es la única dependencia del proyecto y está versionada en el repo (MIT, ver `vendor/THREE-LICENSE.txt`).
+- **Sin frameworks ni build**: HTML5, CSS3 (Grid, Flexbox, Custom Properties) y ES6+.
+- **Canvas 2D** para Bloques (render isométrico con `devicePixelRatio`).
+- **Web Audio API** para efectos sintetizados (sin archivos de audio).
+- **LocalStorage** para récords (`mj:`) y el mundo de Bloques.
+- **Accesible**: navegación por teclado, `prefers-reduced-motion`, contraste alto, y enlace a los
+  clásicos 2D si el navegador no da WebGL.
 
 ## 🧪 Pruebas
 
 No hace falta instalar nada:
 
 ```bash
-# Comprobación estática: sintaxis JS y rutas locales de las 4 páginas
+# Estático: sintaxis, orden de scripts y 37 ids del HUD
 node tools/check.js
 
-# Prueba de humo en Chrome/Edge headless (requiere Chrome o Edge instalado)
+# Humo en Chrome/Edge headless real (requiere Chrome o Edge instalado)
 node tools/smoke.mjs
 ```
 
-`tools/smoke.mjs` levanta un servidor local, abre cada juego en Chrome headless real, hace clic/arrastra de verdad, comprueba que no haya errores de consola ni desbordes en móvil (390 px), mide los FPS del canvas y guarda capturas en `docs/screenshots/`. Sale con código 1 si algo falla, así que sirve tal cual como paso de CI.
+`tools/smoke.mjs` levanta un servidor local, abre cada página en Chrome headless, **juega de verdad**
+(clic, ratón, teclas `E`/`Esc`/`R`), comprueba maná, oleadas, pausa, game over y reinicio, verifica que
+`file://` carga el three.js vendorizado, mide FPS y desbordes en móvil (390 px), guarda capturas en
+`docs/screenshots/` y sale con código 1 si algo falla. Los FPS se miden con SwiftShader (sin GPU), así
+que son una cota baja, no un benchmark real.
 
 ## 📜 Licencia
 
