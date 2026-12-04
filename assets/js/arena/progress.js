@@ -19,6 +19,16 @@
     { id: "crit", name: "Punto débil", desc: "+12% probabilidad de crítico", apply: function (p) { p.mods.crit += 0.12; } },
     { id: "magnet", name: "Imán", desc: "+2 m de atracción", apply: function (p) { p.mods.magnet += 2; } },
     { id: "velvet", name: "Bala sedosa", desc: "+20% velocidad de bala", apply: function (p) { p.mods.bulletSpeed *= 1.2; } },
+    { id: "sed", name: "Sed arcana", desc: "+2 maná por enemigo vencido", apply: function (p) { p.mods.manaOnKill += 2; } },
+    { id: "glass", name: "Filo de cristal", desc: "+35% daño, -15% vida máxima", apply: function (p) {
+        p.mods.damage *= 1.35;
+        p.maxHp = Math.max(20, Math.round(p.maxHp * 0.85));
+        p.hp = Math.min(p.hp, p.maxHp);
+      } },
+    { id: "regen", name: "Regeneración", desc: "+1 vida por segundo", apply: function (p) { p.mods.regen += 1; } },
+    { id: "frost", name: "Aura de escarcha", desc: "Enemigos cercanos -20% velocidad", apply: function (p) { p.mods.slowAura = true; } },
+    { id: "sabio", name: "Sabiduría arcana", desc: "+25% experiencia", apply: function (p) { p.mods.xpMul *= 1.25; } },
+    { id: "guard", name: "Piel de piedra", desc: "-20% daño recibido", apply: function (p) { p.mods.armor = Math.min(0.6, p.mods.armor + 0.2); } },
   ];
 
   A.createProgress = function (scene, player, enemies, hooks) {
@@ -57,7 +67,7 @@
       },
 
       addXp: function (n) {
-        P.xp += n;
+        P.xp += n * (player.mods.xpMul || 1);
         while (P.xp >= P.xpNeed) {
           P.xp -= P.xpNeed;
           P.level++;
@@ -90,7 +100,8 @@
         P.budget = 4 + Math.floor(n * 2.2);
         P.spawnT = 0;
         if (n % 5 === 0) {
-          enemies.spawn("titan", n);
+          /* rota entre TITÁN, HIDRA y CENTINELA */
+          enemies.spawn(A.bossForWave(n), n);
           if (hooks.onBoss) hooks.onBoss(n);
         }
         if (hooks.onWave) hooks.onWave(n);
@@ -138,10 +149,21 @@
           if (P.budget > 0 && P.spawnT <= 0 && enemies.list.length < 70) {
             P.spawnT = Math.max(0.22, 0.95 - P.wave * 0.05);
             P.budget--;
-            var roll = Math.random();
-            var type = "bicho";
-            if (P.wave >= 2 && roll > 0.72) type = "torreta";
-            if (P.wave >= 3 && roll > 0.88) type = "cargador";
+            /* mezcla ponderada: cada tipo nuevo entra en su oleada */
+            var pool = [["bicho", 1]];
+            if (P.wave >= 2) pool.push(["torreta", 0.8]);
+            if (P.wave >= 3) pool.push(["cargador", 0.7]);
+            if (P.wave >= 4) pool.push(["fantasma", 0.6]);
+            if (P.wave >= 5) pool.push(["estallido", 0.55]);
+            if (P.wave >= 6) pool.push(["medico", 0.4]);
+            if (P.wave >= 7) pool.push(["taladro", 0.5]);
+            var total = 0, k;
+            for (k = 0; k < pool.length; k++) total += pool[k][1];
+            var pick = Math.random() * total, type = pool[0][0];
+            for (k = 0; k < pool.length; k++) {
+              pick -= pool[k][1];
+              if (pick <= 0) { type = pool[k][0]; break; }
+            }
             var e = enemies.spawn(type, P.wave);
             var ang = Math.random() * U.TAU;
             var R = A.WORLD.half - 3;

@@ -207,6 +207,9 @@
       p.mods.speed = 1; p.mods.fireRate = 1; p.mods.damage = 1; p.mods.bulletSpeed = 1;
       p.mods.bounces = 1; p.mods.manaRegen = 1; p.mods.dashCd = 1; p.mods.lifesteal = 0;
       p.mods.magnet = 3.6; p.mods.pierce = 0; p.mods.crit = 0.05; p.mods.bullets = 1;
+      /* mejoras de la fase 1 */
+      p.mods.regen = 0; p.mods.armor = 0; p.mods.manaOnKill = 0;
+      p.mods.xpMul = 1; p.mods.slowAura = false;
       p.recoil = 0; p.flashT = 0;
       flash.visible = false;
       weapon.position.set(0.44, 0.98, 0.3);
@@ -221,7 +224,7 @@
     p.hurt = function (amount) {
       if (!p.alive || p.iframes > 0) return false;
       if (p.shield > 0) { p.shield = 0; p.iframes = 0.5; if (p.onHurt) p.onHurt(0, true); return false; }
-      p.hp -= amount;
+      p.hp -= amount * (1 - p.mods.armor);
       p.iframes = 0.6;
       if (p.onHurt) p.onHurt(amount, false);
       if (p.hp <= 0) { p.hp = 0; p.alive = false; }
@@ -280,6 +283,7 @@
       p.dashCd = Math.max(0, p.dashCd - dt);
       p.fireCd = Math.max(0, p.fireCd - dt);
       p.mana = U.clamp(p.mana + 6 * p.mods.manaRegen * dt, 0, p.maxMana);
+      if (p.mods.regen > 0) p.hp = U.clamp(p.hp + p.mods.regen * dt, 0, p.maxHp);
 
       /* --- dash --- */
       if (input.dash && p.dashCd <= 0) {

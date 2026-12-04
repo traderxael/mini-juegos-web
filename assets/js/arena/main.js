@@ -124,6 +124,29 @@
   /* Al elegir carta, el arma cambia de forma (bocas, grosor, aro, célula). */
   player.onUpgrade = function () { player.refreshWeapon(); };
 
+  /* ---- ganchos de enemigos (fase 1) ---- */
+  enemies.onShoot = function (pos, dx, dz, speed, dmg) {
+    spawnEBullet(pos.x, pos.z, dx, dz, speed, dmg);
+  };
+  enemies.onSummon = function (type, count, pos) {
+    for (var s = 0; s < count; s++) {
+      var a = (s / count) * U.TAU + Math.random() * 0.5;
+      var e = enemies.spawn(type, 1);
+      if (!e) continue;
+      e.pos.x = U.clamp(pos.x + Math.cos(a) * 3.4, -A.WORLD.half + 1, A.WORLD.half - 1);
+      e.pos.z = U.clamp(pos.z + Math.sin(a) * 3.4, -A.WORLD.half + 1, A.WORLD.half - 1);
+      e.mesh.position.copy(e.pos);
+    }
+  };
+  enemies.onDeath = function (e) {
+    /* el estallido revienta en una corona de balas */
+    if (e.type !== "estallido") return;
+    for (var s = 0; s < 8; s++) {
+      var a = (s / 8) * U.TAU;
+      spawnEBullet(e.pos.x, e.pos.z, Math.sin(a), Math.cos(a), 16, e.dmg * 0.7);
+    }
+  };
+
   function spawnEBullet(x, z, dx, dz, speed, dmg) {
     if (eBullets.length > 160) return;
     var m = new THREE.Mesh(eBulletGeo, eBulletMat);
@@ -193,6 +216,7 @@
 
   /* ---------- daño ---------- */
   function damageEnemy(e, dmg, crit, index) {
+    if (e.intang > 0) return; /* intangible: inmune */
     e.hp -= dmg;
     e.flash = 1;
     hud.damage(e.pos, Math.round(dmg), crit);
@@ -201,13 +225,14 @@
       if (i >= 0) {
         burst(e.pos.x, 0.8, e.pos.z, e.type === "bicho" ? "magenta" : e.type === "cargador" ? "lime" : e.type === "titan" ? "violet" : "amber", e.type === "titan" ? 40 : 10, e.type === "titan" ? 9 : 4);
         enemies.remove(i);
-        if (e.type === "titan") { bossRef = null; hud.el.bossBar.classList.remove("on"); shake = 1.2; }
+        if (enemies.onDeath) enemies.onDeath(e);
+        if (A.isBoss(e.type)) { bossRef = null; hud.el.bossBar.classList.remove("on"); shake = 1.2; }
         kills++;
         comboKills++;
         comboT = 2.5;
         combo = Math.min(5, 1 + comboKills * 0.05);
         score += Math.round(e.score * combo);
-        player.addMana(1);
+        player.addMana(1 + (player.mods.manaOnKill || 0));
         if (player.mods.lifesteal) player.heal(player.mods.lifesteal);
         for (var g = 0; g < e.gems; g++) progress.spawnGem(e.pos.x + U.rand(-0.6, 0.6), e.pos.z + U.rand(-0.6, 0.6), 1);
         A.Audio.kill();
@@ -250,6 +275,7 @@
       for (var j = enemies.list.length - 1; j >= 0; j--) {
         var e = enemies.list[j];
         var rr = e.radius + 0.28;
+        if (e.intang > 0) continue; /* fantasma intangible: los tiros pasan de largo */
         if (U.dist2(b.x, b.z, e.pos.x, e.pos.z) < rr * rr) {
           var mult = b.banked ? 1.5 : 1;
           damageEnemy(e, b.dmg * mult, b.crit, j);
@@ -545,6 +571,12 @@
         return player.weaponTier;
       },
       tier: function () { return player.weaponTier; },
+      /* Inventario de contenido (fase 1) para las pruebas. */
+      types: function () { return Object.keys(A.TYPES); },
+      bosses: function () { return A.BOSSES.slice(); },
+      bossFor: function (n) { return A.bossForWave(n); },
+      upgrades: function () { return A.UPGRADES.length; },
+      mods: function () { return JSON.parse(JSON.stringify(player.mods)); },
     },
   };
 
