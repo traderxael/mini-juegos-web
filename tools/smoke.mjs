@@ -300,6 +300,24 @@ async function main() {
       content.ups >= 20 && content.granted !== null && content.slowAura === true;
     results.push(["Arena 3D", `contenido: ${content.types} enemigos, 3 jefes (${content.b5}/${content.b10}/${content.b15}/${content.b20}), ${content.ups} mejoras, aura=${content.slowAura}`, okContent]);
 
+    // Fase 2 (feel): hit-stop al recibir daño y racha por muertes encadenadas
+    await cdp.eval(`__arena.hurt(5)`);
+    const hs = await cdp.eval(`__arena.debug.hitStop()`);
+    const st = await cdp.eval(`(() => {
+      const d = __arena.debug;
+      for (let i = 0; i < 5; i++) d.spawn("bicho");
+      d.smite(); d.smite(); d.smite(); d.smite();
+      const after4 = d.streak();
+      d.smite();
+      return { after4, after5: d.streak(), hitStop: d.hitStop() };
+    })()`);
+    const okFeel = hs > 0 && st.after4 === 4 && st.after5 >= 5 && st.hitStop >= 0;
+    results.push(["Arena 3D", `feel: hit-stop=${(hs * 1000).toFixed(0)}ms racha ${st.after4}→${st.after5}`, okFeel]);
+    /* Las 5 muertes dejan la partida con subida de nivel pendiente; reinicia
+     * para que el resto de la prueba corra sobre una run limpia. */
+    await cdp.eval("__arena.start()");
+    await sleep(250);
+
     // Rendimiento en arena con muchos enemigos
     const fps = await cdp.eval(`new Promise((resolve) => {
       const cv = document.querySelector('#world');

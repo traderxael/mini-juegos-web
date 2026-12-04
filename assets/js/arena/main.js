@@ -36,12 +36,20 @@
   var score = 0, best = MJ.Store.get("arena:best", 0), kills = 0;
   var combo = 1, comboT = 0, comboKills = 0;
   var elapsed = 0, shake = 0, time = 0;
+  /* Fase 2 (feel): hit-stop congela la física unos ms al golpear/matar, y la
+   * racha premia encadenar muertes sin dejar de disparar. */
+  var hitStop = 0, streak = 0, streakT = 0;
   var fps = 60, frames = 0, fpsT = 0;
   var bossRef = null;
 
   var bullets = [], eBullets = [], parts = [];
   var bulletGeo = new THREE.SphereGeometry(0.16, 8, 6);
   var bulletMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+  /* Estela: un prisma fino que apunta hacia atrás. Comparte geometría y
+   * material entre todas las balas (un solo material, cero coste extra). */
+  var trailGeo = new THREE.BoxGeometry(0.07, 0.07, 1.1);
+  trailGeo.translate(0, 0, -0.55);
+  var trailMat = new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.5 });
   var eBulletGeo = new THREE.SphereGeometry(0.22, 8, 6);
   var eBulletMat = new THREE.MeshBasicMaterial({ color: 0xff5d6c });
   var partGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -90,6 +98,11 @@
     shotsFired++;
     var m = new THREE.Mesh(bulletGeo, bulletMat);
     m.position.set(x, 0.95, z);
+    /* Estela orientada: el prisma cuelga hacia -z local, así que basta con
+     * girarlo al ángulo del disparo. */
+    var tr = new THREE.Mesh(trailGeo, trailMat);
+    tr.rotation.y = Math.atan2(dx, dz);
+    m.add(tr);
     scene.add(m);
     var crit = Math.random() < player.mods.crit;
     bullets.push({
@@ -123,6 +136,10 @@
   };
   /* Al elegir carta, el arma cambia de forma (bocas, grosor, aro, célula). */
   player.onUpgrade = function () { player.refreshWeapon(); };
+  /* Recibir daño también congela un instante (salvo si el escudo absorbe). */
+  player.onHurt = function (amount, blocked) {
+    if (!blocked && amount > 0) hitStop = Math.max(hitStop, 0.08);
+  };
 
   /* ---- ganchos de enemigos (fase 1) ---- */
   enemies.onShoot = function (pos, dx, dz, speed, dmg) {
@@ -232,6 +249,15 @@
         comboT = 2.5;
         combo = Math.min(5, 1 + comboKills * 0.05);
         score += Math.round(e.score * combo);
+        /* Racha: muertes encadenadas en 2.6 s. Cada 5 suma bonus y avisa. */
+        streak++; streakT = 2.6;
+        if (streak === 5 || streak === 10 || streak === 15 || (streak > 15 && streak % 5 === 0)) {
+          score += streak * 4;
+          hud.banner("¡RACHA x" + streak + "!", "good");
+          A.Audio.levelUp();
+        }
+        /* Hit-stop: el golpe se siente (0.035 s, 0.12 s si es jefe). */
+        hitStop = Math.max(hitStop, A.isBoss(e.type) ? 0.12 : 0.035);
         player.addMana(1 + (player.mods.manaOnKill || 0));
         if (player.mods.lifesteal) player.heal(player.mods.lifesteal);
         for (var g = 0; g < e.gems; g++) progress.spawnGem(e.pos.x + U.rand(-0.6, 0.6), e.pos.z + U.rand(-0.6, 0.6), 1);
@@ -356,7 +382,7 @@
     for (var p = parts.length - 1; p >= 0; p--) { scene.remove(parts[p].mesh); }
     parts.length = 0;
     score = 0; kills = 0; combo = 1; comboKills = 0; comboT = 0; elapsed = 0;
-    shake = 0; bossRef = null;
+    shake = 0; bossRef = null; hitStop = 0; streak = 0; streakT = 0;
     hud.el.bossBar.classList.remove("on");
     hud.show(null);
     state = "playing";
@@ -505,18 +531,30 @@
 
     if (state === "playing") {
       elapsed += dt;
+      /* Hit-stop: la física va a cámara lenta ~40 ms; el maná y el reloj de
+       * oleada siguen con el dt real para no regalar tiempo al jugador. */
+      var gdt = dt;
+      if (hitStop > 0) {
+        hitStop -= dt;
+        gdt = dt * 0.12;
+        player.addMana(6 * player.mods.manaRegen * (dt - gdt));
+      }
       input.moveX = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       input.moveZ = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
       if (!input.hasAim) { input.aimX = 0; input.aimZ = 1; }
       updateAim();
-      player.update(dt, input);
+      player.update(gdt, input);
       input.dash = false;
 
-      enemies.update(dt, player, time);
+      enemies.update(gdt, player, time);
       progress.update(dt, time);
-      updateBullets(dt);
-      updateParts(dt);
+      updateBullets(gdt);
+      updateParts(gdt);
 
+      if (streakT > 0) {
+        streakT -= dt;
+        if (streakT <= 0) streak = 0;
+      }
       if (comboT > 0) {
         comboT -= dt;
         if (comboT <= 0) { combo = 1; comboKills = 0; }
@@ -577,6 +615,20 @@
       bossFor: function (n) { return A.bossForWave(n); },
       upgrades: function () { return A.UPGRADES.length; },
       mods: function () { return JSON.parse(JSON.stringify(player.mods)); },
+      /* Fase 2: ganchos para probar el feel (hit-stop y rachas). */
+      spawn: function (type) {
+        var e = enemies.spawn(type || "bicho", 1);
+        if (e) { e.pos.x = player.pos.x + 2.2; e.pos.z = player.pos.z; e.mesh.position.copy(e.pos); }
+        return enemies.list.length;
+      },
+      smite: function () {
+        var e = enemies.list[0];
+        if (!e) return 0;
+        damageEnemy(e, 1e9, false, 0);
+        return streak;
+      },
+      hitStop: function () { return hitStop; },
+      streak: function () { return streak; },
     },
   };
 
