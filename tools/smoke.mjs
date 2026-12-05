@@ -343,6 +343,46 @@ async function main() {
     await sleep(300);
     const paused = await cdp.eval("({state: __arena.state, on: document.querySelector('#screenPause').classList.contains('on')})");
     results.push(["Arena 3D", `pausa: estado=${paused.state} panel=${paused.on}`, paused.state === "paused" && paused.on]);
+    const pauseStats = await cdp.eval("document.querySelector('#pauseScore').textContent !== '' && document.querySelector('#pauseTime').textContent.includes(':')");
+
+    // Fase 3: ajustes desde la pausa, ayuda y tolerancia a datos corruptos.
+    await cdp.eval("document.querySelector('#btnPauseSettings').click()");
+    await sleep(150);
+    const set1 = await cdp.eval(`(() => {
+      const vol = document.querySelector('#setVolume');
+      vol.value = '30';
+      vol.dispatchEvent(new Event('input', { bubbles: true }));
+      const q = document.querySelector('#setQuality');
+      q.value = 'low';
+      q.dispatchEvent(new Event('change', { bubbles: true }));
+      const sh = document.querySelector('#setShake');
+      sh.value = 'off';
+      sh.dispatchEvent(new Event('change', { bubbles: true }));
+      return {
+        on: document.querySelector('#screenSettings').classList.contains('on'),
+        pauseOff: !document.querySelector('#screenPause').classList.contains('on'),
+        pauseScore: document.querySelector('#pauseScore').textContent,
+        s: __arena.debug.settings(),
+        saved: localStorage.getItem('mj:arena:settings'),
+      };
+    })()`);
+    await cdp.eval("document.querySelector('#btnSettingsBack').click()");
+    await sleep(150);
+    const backPause = await cdp.eval("document.querySelector('#screenPause').classList.contains('on')");
+    await cdp.eval("document.querySelector('#btnPauseHelp').click()");
+    await sleep(150);
+    const helpOn = await cdp.eval("document.querySelector('#screenHelp').classList.contains('on') && document.querySelector('#screenHelp').textContent.includes('PULSO')");
+    await cdp.eval("document.querySelector('#btnHelpBack').click()");
+    await sleep(150);
+    const corrupt = await cdp.eval(`(() => {
+      localStorage.setItem('mj:arena:settings', '{"volume":"x","quality":42,"particles":true,"shake":"tal vez"}');
+      return __arena.debug.reloadSettings();
+    })()`);
+    const okF3 = set1.on && set1.pauseOff && backPause && helpOn &&
+      Math.abs(set1.s.volume - 0.3) < 0.001 && set1.s.quality === "low" && set1.s.shake === false && set1.s.dpr === 1 &&
+      corrupt.volume === 0.8 && corrupt.quality === "high" && corrupt.particles === "high" && corrupt.shake === true &&
+      set1.saved && set1.saved.includes('"quality":"low"');
+    results.push(["Arena 3D", `fase3: ajustes v=${set1.s.volume} q=${set1.s.quality} dpr=${set1.s.dpr} ayuda=${helpOn} corrupto→q=${corrupt.quality} stats=${pauseStats}`, okF3]);
     await cdp.eval("document.querySelector('#btnResume').click()");
     await sleep(200);
 
@@ -355,8 +395,11 @@ async function main() {
       best: document.querySelector('#statBest').textContent,
       kills: document.querySelector('#statKills').textContent,
       saved: localStorage.getItem('mj:arena:best'),
+      hist: __arena.debug.history().length,
+      histSaved: !!localStorage.getItem('mj:arena:history'),
+      histItems: document.querySelectorAll('#historyListOver li').length,
     })`);
-    const okOver = over.state === "over" && over.on;
+    const okOver = over.state === "over" && over.on && over.hist >= 1 && over.histSaved && over.histItems >= 1;
     results.push(["Arena 3D", `game over=${over.on} kills=${over.kills} récord=${over.best} guardado=${over.saved}`, okOver]);
     await shot(cdp, "06-arena-fin");
 

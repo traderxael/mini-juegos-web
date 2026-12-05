@@ -17,9 +17,12 @@
       banner: $("banner"),
       dmg: $("dmgLayer"),
       menu: $("screenMenu"), pause: $("screenPause"), over: $("screenOver"), cards: $("screenCards"),
+      help: $("screenHelp"), settings: $("screenSettings"),
       cardsList: $("cardsList"),
       statKills: $("statKills"), statWave: $("statWave"), statScore: $("statScore"),
       statTime: $("statTime"), statBest: $("statBest"), newBest: $("newBest"),
+      pauseScore: $("pauseScore"), pauseWave: $("pauseWave"), pauseKills: $("pauseKills"), pauseTime: $("pauseTime"),
+      historyList: $("historyList"), historyListOver: $("historyListOver"),
       bossBar: $("bossBar"), bossFill: $("bossFill"),
     };
 
@@ -42,7 +45,9 @@
         el.pause.classList.toggle("on", name === "pause");
         el.over.classList.toggle("on", name === "over");
         el.cards.classList.toggle("on", name === "cards");
-        el.hud.classList.toggle("dim", name === "menu" || name === "over");
+        el.help.classList.toggle("on", name === "help");
+        el.settings.classList.toggle("on", name === "settings");
+        el.hud.classList.toggle("dim", name === "menu" || name === "over" || name === "help" || name === "settings");
       },
       banner: function (text, kind) {
         el.banner.textContent = text;

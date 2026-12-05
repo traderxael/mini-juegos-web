@@ -42,6 +42,81 @@
   var fps = 60, frames = 0, fpsT = 0;
   var bossRef = null;
 
+  /* ---------- Fase 3: ajustes + historial ----------
+   * Se guardan como un solo objeto JSON en mj:arena:settings. Todo valor
+   * inválido (JSON roto, tipos raros, fuera de rango) cae a los valores por
+   * defecto: nunca romper el arranque por un localStorage corrupto. */
+  var DEFAULT_SETTINGS = { volume: 0.8, quality: "high", shake: true, particles: "high" };
+  function sanitizeSettings(raw) {
+    var s = { volume: DEFAULT_SETTINGS.volume, quality: DEFAULT_SETTINGS.quality, shake: true, particles: DEFAULT_SETTINGS.particles };
+    if (!raw || typeof raw !== "object") return s;
+    var v = Number(raw.volume);
+    if (isFinite(v)) s.volume = Math.max(0, Math.min(1, v));
+    if (raw.quality === "high" || raw.quality === "med" || raw.quality === "low") s.quality = raw.quality;
+    if (raw.shake === true || raw.shake === false) s.shake = raw.shake;
+    if (raw.particles === "high" || raw.particles === "low" || raw.particles === "off") s.particles = raw.particles;
+    return s;
+  }
+  var settings = sanitizeSettings(MJ.Store.get("arena:settings", null));
+  function saveSettings() { MJ.Store.set("arena:settings", settings); }
+
+  function qualityDprCap() {
+    var dpr = window.devicePixelRatio || 1;
+    if (settings.quality === "low") return 1;
+    if (settings.quality === "med") return Math.min(dpr, 1.25);
+    return Math.min(dpr, 2);
+  }
+  function applyQuality() {
+    renderer.setPixelRatio(qualityDprCap());
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+  }
+  function particleFactor() {
+    if (settings.particles === "off") return 0;
+    if (settings.particles === "low") return 0.45;
+    return 1;
+  }
+  function shakeMul() { return settings.shake ? 1 : 0; }
+
+  /* Historial de partidas: máx. 8, solo entradas saneadas. */
+  function sanitizeHistory(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length && out.length < 8; i++) {
+      var e = raw[i];
+      if (!e || typeof e !== "object") continue;
+      var sc = Number(e.score), wv = Number(e.wave), kl = Number(e.kills), tm = Number(e.time);
+      if (!isFinite(sc) || !isFinite(wv)) continue;
+      out.push({ score: Math.floor(sc), wave: Math.floor(wv), kills: isFinite(kl) ? Math.floor(kl) : 0, time: isFinite(tm) ? tm : 0, date: typeof e.date === "string" ? e.date : "" });
+    }
+    return out;
+  }
+  var history = sanitizeHistory(MJ.Store.get("arena:history", null));
+  function renderHistory() {
+    var lists = [hud.el.historyList, hud.el.historyListOver];
+    for (var q = 0; q < lists.length; q++) {
+      var ul = lists[q];
+      if (!ul) continue;
+      ul.innerHTML = "";
+      if (!history.length) {
+        var li0 = document.createElement("li");
+        li0.className = "history-empty";
+        li0.textContent = "Aún no hay partidas guardadas. ¡Juega la primera!";
+        ul.appendChild(li0);
+        continue;
+      }
+      for (var i = 0; i < history.length; i++) {
+        var h = history[i];
+        var li = document.createElement("li");
+        var left = document.createElement("span");
+        left.textContent = "Oleada " + h.wave + " · " + h.kills + " bichos · " + MJ.fmtTime(h.time);
+        var right = document.createElement("b");
+        right.textContent = h.score;
+        li.appendChild(left); li.appendChild(right);
+        ul.appendChild(li);
+      }
+    }
+  }
+
   var bullets = [], eBullets = [], parts = [];
   var bulletGeo = new THREE.SphereGeometry(0.16, 8, 6);
   var bulletMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
@@ -63,8 +138,10 @@
 
   /* ---------- efectos ---------- */
   function burst(x, y, z, color, n, power) {
+    var pf = particleFactor();
+    if (pf <= 0) return;
     var mat = partMats[color] || partMats.cyan;
-    var count = U.reducedMotion() ? Math.ceil(n / 3) : n;
+    var count = Math.ceil((U.reducedMotion() ? n / 3 : n) * pf);
     for (var i = 0; i < count && parts.length < 110; i++) {
       var m = new THREE.Mesh(partGeo, mat);
       m.position.set(x, y, z);
@@ -346,8 +423,9 @@
     camera.position.z = U.damp(camera.position.z, wantZ, 6, dt);
     camera.position.y = U.damp(camera.position.y, offY, 6, dt);
     if (shake > 0.001) {
-      camera.position.x += U.rand(-1, 1) * shake * 0.6;
-      camera.position.y += U.rand(-1, 1) * shake * 0.4;
+      var sm = shakeMul();
+      camera.position.x += U.rand(-1, 1) * shake * 0.6 * sm;
+      camera.position.y += U.rand(-1, 1) * shake * 0.4 * sm;
       shake = U.damp(shake, 0, 7, dt);
     }
     camera.lookAt(tx, 0.6, tz - 1.5);
@@ -402,6 +480,11 @@
     hud.el.statTime.textContent = MJ.fmtTime(elapsed);
     hud.el.statBest.textContent = best;
     hud.el.newBest.classList.toggle("on", isBest);
+    /* Fase 3: la partida entra en el historial (máx. 8, lo más reciente primero). */
+    history.unshift({ score: score, wave: progress.wave, kills: kills, time: Math.round(elapsed), date: new Date().toISOString() });
+    history = history.slice(0, 8);
+    MJ.Store.set("arena:history", history);
+    renderHistory();
     hud.show("over");
     burst(player.pos.x, 1, player.pos.z, "cyan", 24, 6);
   }
@@ -409,6 +492,11 @@
   function togglePause(force) {
     if (state === "playing" && force !== false) {
       state = "paused";
+      /* Fase 3: resumen en vivo de la partida al pausar. */
+      hud.el.pauseScore.textContent = score;
+      hud.el.pauseWave.textContent = progress.wave;
+      hud.el.pauseKills.textContent = kills;
+      hud.el.pauseTime.textContent = MJ.fmtTime(elapsed);
       hud.show("pause");
     } else if (state === "paused" && force !== true) {
       state = "playing";
@@ -514,6 +602,65 @@
     enemies.clear();
   });
   document.getElementById("btnSound").addEventListener("click", toggleSound);
+
+  /* ---------- Fase 3: pantallas de ayuda/ajustes ---------- */
+  var panelReturn = "menu"; /* a qué pantalla volver desde ayuda/ajustes */
+  function openPanel(name, from) {
+    panelReturn = from;
+    A.Audio.click();
+    syncSettingsUI();
+    hud.show(name);
+  }
+  function closePanel() {
+    A.Audio.click();
+    if (panelReturn === "paused" && state === "paused") hud.show("pause");
+    else if (state === "menu") hud.show("menu");
+    else if (state === "over") hud.show("over");
+    else hud.show(panelReturn === "paused" ? "pause" : "menu");
+  }
+  document.getElementById("btnHelp").addEventListener("click", function () { openPanel("help", "menu"); });
+  document.getElementById("btnSettings").addEventListener("click", function () { openPanel("settings", "menu"); });
+  document.getElementById("btnPauseHelp").addEventListener("click", function () { openPanel("help", "paused"); });
+  document.getElementById("btnPauseSettings").addEventListener("click", function () { openPanel("settings", "paused"); });
+  document.getElementById("btnHelpBack").addEventListener("click", closePanel);
+  document.getElementById("btnSettingsBack").addEventListener("click", closePanel);
+
+  var elVolume = document.getElementById("setVolume");
+  var elVolumeVal = document.getElementById("setVolumeVal");
+  var elQuality = document.getElementById("setQuality");
+  var elShake = document.getElementById("setShake");
+  var elParticles = document.getElementById("setParticles");
+  function syncSettingsUI() {
+    if (elVolume) elVolume.value = String(Math.round(settings.volume * 100));
+    if (elVolumeVal) elVolumeVal.textContent = Math.round(settings.volume * 100) + "%";
+    if (elQuality) elQuality.value = settings.quality;
+    if (elShake) elShake.value = settings.shake ? "on" : "off";
+    if (elParticles) elParticles.value = settings.particles;
+  }
+  function applySettings() {
+    A.Audio.setVolume(settings.volume);
+    applyQuality();
+    saveSettings();
+  }
+  if (elVolume) elVolume.addEventListener("input", function () {
+    settings.volume = Math.max(0, Math.min(100, Number(elVolume.value) || 0)) / 100;
+    if (elVolumeVal) elVolumeVal.textContent = Math.round(settings.volume * 100) + "%";
+    A.Audio.setVolume(settings.volume);
+    /* Volumen 0 equivale a silencio para el botón del menú. */
+    var m = settings.volume <= 0;
+    if (A.Audio.isMuted() !== m) { A.Audio.setMuted(m); MJ.Store.set("arena:muted", m); var b = document.getElementById("btnSound"); if (b) b.textContent = m ? "🔇" : "🔊"; }
+    else if (settings.volume > 0) A.Audio.setVolume(settings.volume);
+    saveSettings();
+  });
+  if (elQuality) elQuality.addEventListener("change", function () { settings.quality = elQuality.value; applySettings(); });
+  if (elShake) elShake.addEventListener("change", function () { settings.shake = elShake.value === "on"; applySettings(); });
+  if (elParticles) elParticles.addEventListener("change", function () { settings.particles = elParticles.value; applySettings(); });
+
+  /* Arranque: aplicar ajustes guardados (o defaults si el JSON estaba roto). */
+  A.Audio.setVolume(settings.volume);
+  applyQuality();
+  syncSettingsUI();
+  renderHistory();
   if (MJ.Store.get("arena:muted", false)) {
     A.Audio.setMuted(true);
     document.getElementById("btnSound").textContent = "🔇";
@@ -583,7 +730,7 @@
   window.addEventListener("resize", function () {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    applyQuality();
   });
 
   /* Expuesto para pruebas automatizadas (smoke test). */
@@ -629,6 +776,18 @@
       },
       hitStop: function () { return hitStop; },
       streak: function () { return streak; },
+      /* Fase 3: ajustes/historial para las pruebas. */
+      settings: function () { return { volume: settings.volume, quality: settings.quality, shake: settings.shake, particles: settings.particles, dpr: renderer.getPixelRatio() }; },
+      history: function () { return history.slice(); },
+      openPanel: function (name, from) { openPanel(name, from || "menu"); },
+      closePanel: function () { closePanel(); },
+      reloadSettings: function () {
+        settings = sanitizeSettings(MJ.Store.get("arena:settings", null));
+        A.Audio.setVolume(settings.volume);
+        applyQuality();
+        syncSettingsUI();
+        return { volume: settings.volume, quality: settings.quality, shake: settings.shake, particles: settings.particles };
+      },
     },
   };
 

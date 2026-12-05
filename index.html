@@ -71,7 +71,13 @@
        para cargar maná y encadenar multiplicadores.</p>
     <div class="row center">
       <button class="btn btn-primary btn-lg" id="btnStart">▶ JUGAR</button>
+      <button class="btn btn-lg" id="btnHelp">❓ Cómo jugar</button>
+      <button class="btn btn-lg" id="btnSettings">⚙ Ajustes</button>
       <button class="btn btn-lg" id="btnSound">🔊</button>
+    </div>
+    <div class="history-box">
+      <h3>Últimas partidas</h3>
+      <ul id="historyList" class="history-list"></ul>
     </div>
     <div class="keys">
       <div><kbd>W A S D</kbd> mover</div>
@@ -90,10 +96,20 @@
   <div class="panel">
     <h2>Pausa</h2>
     <p class="lead">Respira. La arena espera.</p>
+    <div class="stats">
+      <div><small>Puntos</small><b id="pauseScore">0</b></div>
+      <div><small>Oleada</small><b id="pauseWave">1</b></div>
+      <div><small>Bichos</small><b id="pauseKills">0</b></div>
+      <div><small>Tiempo</small><b id="pauseTime">00:00</b></div>
+    </div>
     <div class="row center">
       <button class="btn btn-primary" id="btnResume">Continuar</button>
       <button class="btn" id="btnRestart">Reiniciar</button>
       <button class="btn btn-ghost" id="btnMenu">Menú</button>
+    </div>
+    <div class="row center">
+      <button class="btn btn-ghost" id="btnPauseHelp">❓ Cómo jugar</button>
+      <button class="btn btn-ghost" id="btnPauseSettings">⚙ Ajustes</button>
     </div>
   </div>
 </div>
@@ -109,9 +125,72 @@
       <div><small>Tiempo</small><b id="statTime">00:00</b></div>
       <div><small>Récord</small><b id="statBest">0</b></div>
     </div>
+    <div class="history-box">
+      <h3>Últimas partidas</h3>
+      <ul id="historyListOver" class="history-list"></ul>
+    </div>
     <div class="row center">
       <button class="btn btn-primary" id="btnRestart2" onclick="document.getElementById('btnRestart').click()">↻ Otra vez</button>
       <button class="btn btn-ghost" onclick="document.getElementById('btnMenu').click()">Menú</button>
+    </div>
+  </div>
+</div>
+
+<div id="screenHelp" class="arena-screen">
+  <div class="panel menu">
+    <span class="badge">Cómo jugar</span>
+    <h2>Sobrevive a la arena</h2>
+    <p class="lead">Mata oleadas, recoge gemas para subir de nivel y elige mejoras.
+       Cada 5 oleadas aparece un jefe. La firma de este juego: rebota tus tiros en las paredes.</p>
+    <div class="keys help-keys">
+      <div><kbd>W A S D</kbd> mover · <kbd>Mouse</kbd> apuntar · <kbd>Click</kbd> disparar</div>
+      <div><kbd>Space</kbd> / <kbd>Click derecho</kbd> dash con invulnerabilidad breve</div>
+      <div><kbd>E</kbd> PULSO (40 maná): onda que daña, empuja y borra balas cercanas</div>
+      <div><kbd>Q</kbd> ESCUDO (30 maná): bloquea daño 8 segundos</div>
+      <div><kbd>F</kbd> CURAR (50 maná): recupera 40 de vida</div>
+      <div>🪃 Tiros rebotados: +maná y ×1,5 de daño (¡BANCO!)</div>
+      <div>🔥 Rachas: mata encadenado para bonus de puntos</div>
+      <div>👾 Fantasmas: intangibles a ratos · 💥 Estallidos explotan al morir · 🩺 Médicos curan bichos</div>
+      <div><kbd>Esc</kbd> pausa · <kbd>M</kbd> silencio · <kbd>1 2 3</kbd> elegir mejora</div>
+    </div>
+    <div class="row center">
+      <button class="btn btn-primary" id="btnHelpBack">Volver</button>
+    </div>
+  </div>
+</div>
+
+<div id="screenSettings" class="arena-screen">
+  <div class="panel">
+    <span class="badge">Ajustes</span>
+    <h2>Preferencias</h2>
+    <p class="lead">Se guardan en tu navegador y sobreviven reinicios.</p>
+    <div class="settings-list">
+      <label>Volumen <output id="setVolumeVal">80%</output>
+        <input type="range" id="setVolume" min="0" max="100" step="1" value="80">
+      </label>
+      <label>Calidad gráfica
+        <select id="setQuality">
+          <option value="high">Alta (DPR hasta 2)</option>
+          <option value="med">Media (DPR 1.25)</option>
+          <option value="low">Baja (DPR 1)</option>
+        </select>
+      </label>
+      <label>Sacudida de cámara
+        <select id="setShake">
+          <option value="on">Activada</option>
+          <option value="off">Desactivada</option>
+        </select>
+      </label>
+      <label>Partículas
+        <select id="setParticles">
+          <option value="high">Muchas</option>
+          <option value="low">Pocas</option>
+          <option value="off">Sin partículas</option>
+        </select>
+      </label>
+    </div>
+    <div class="row center">
+      <button class="btn btn-primary" id="btnSettingsBack">Volver</button>
     </div>
   </div>
 </div>

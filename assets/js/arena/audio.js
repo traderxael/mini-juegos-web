@@ -3,7 +3,11 @@
   "use strict";
   var A = window.Arena;
 
-  var ctx = null, master = null, muted = false;
+  var ctx = null, master = null, muted = false, volume = 0.8;
+
+  function applyGain() {
+    if (master) master.gain.value = muted ? 0 : 0.5 * volume;
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -11,7 +15,7 @@
     if (!AC) return null;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = 0.5;
+    applyGain();
     master.connect(ctx.destination);
     return ctx;
   }
@@ -53,9 +57,14 @@
     unlock: function () { var c = ensure(); if (c && c.state === "suspended") c.resume(); },
     setMuted: function (m) {
       muted = !!m;
-      if (master) master.gain.value = muted ? 0 : 0.5;
+      applyGain();
     },
     isMuted: function () { return muted; },
+    setVolume: function (v) {
+      volume = Math.max(0, Math.min(1, Number(v) || 0));
+      applyGain();
+    },
+    getVolume: function () { return volume; },
     shoot: function () { tone(760, 0.07, "square", 0.05, 320); },
     hit: function () { tone(240, 0.05, "square", 0.06, 160); },
     kill: function () { noise(0.16, 0.16, 500); tone(180, 0.16, "sawtooth", 0.07, 60); },

@@ -101,6 +101,9 @@ const REQUIRED_IDS = [
   "screenMenu", "screenPause", "screenOver", "screenCards", "cardsList",
   "statKills", "statWave", "statScore", "statTime", "statBest", "newBest",
   "bossBar", "bossFill", "btnStart", "btnResume", "btnRestart", "btnMenu", "btnSound",
+  "screenHelp", "screenSettings", "btnHelp", "btnSettings", "btnHelpBack", "btnSettingsBack",
+  "btnPauseHelp", "btnPauseSettings", "pauseScore", "pauseWave", "pauseKills", "pauseTime",
+  "historyList", "historyListOver", "setVolume", "setVolumeVal", "setQuality", "setShake", "setParticles",
 ];
 for (const id of REQUIRED_IDS) {
   if (!new RegExp(`id="${id}"`).test(indexHtml)) errors.push(`index.html: falta el id #${id}`);

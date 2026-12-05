@@ -530,6 +530,26 @@ kbd {
 }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 0; }
 
+.history-box { margin-top: 18px; text-align: left; }
+.history-box h3 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-dim); }
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.history-list li { padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid var(--border); display: flex; justify-content: space-between; gap: 12px; }
+.history-list b { color: var(--neon-amber); }
+.history-empty { color: var(--text-faint); font-size: 12px; }
+
+.help-keys { grid-template-columns: 1fr; margin-bottom: 18px; }
+.help-keys div { padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.04); border: 1px solid var(--border); }
+
+.settings-list { display: grid; gap: 14px; margin: 18px 0 22px; text-align: left; }
+.settings-list label { display: grid; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.settings-list output { color: var(--neon-cyan); font-weight: 700; float: right; }
+.settings-list select, .settings-list input[type="range"] { width: 100%; }
+.settings-list select {
+  padding: 9px 10px; border-radius: 10px; background: rgba(255,255,255,.05);
+  border: 1px solid var(--border); color: var(--text); font-family: inherit;
+}
+.settings-list input[type="range"] { accent-color: var(--neon-cyan); }
+
 @keyframes arenaFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes arenaPulse {
   0%, 100% { opacity: 1; }
