@@ -24,6 +24,9 @@ jobs:
       - name: Comprobar sintaxis
         run: node tools/check.js
 
+      - name: Quitar del artefacto lo que no debe publicarse
+        run: rm -rf .github tools docs SPEC-arena.md
+
       - name: Subir artefacto
         uses: actions/upload-pages-artifact@v5
         with:
